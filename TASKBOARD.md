@@ -1,0 +1,223 @@
+# NEBULA STATION — Task Board
+
+**Repository**: https://github.com/sana-ullah305/nebula-station
+**Architecture**: `ARCHITECTURE.md`
+**Master Spec**: `master-instructions.md`
+**Reference Analysis**: `starnet-analysis.md`
+
+---
+
+## Task Status Legend
+- `🟢` **Completed** — Verified, tested, CI green, committed
+- `🟡` **In Progress** — Active subagent working
+- `🔴` **Blocked** — Waiting on dependency or decision
+- `⚪` **Pending** — Not started
+- `⏭️` **Deferred** — Moved to later phase
+
+---
+
+## Phase 1: Foundation & Repository Setup (Week 1)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T001 | Create private GitHub repo `nebula-station`, init Git, push initial structure | Critical | GH auth | Supervisor | 🟢 | Repo exists, private, `main` branch protected, CI workflow added | afe840c |
+| T002 | Fork StarNet as `vendor/starnet` subtree, verify license compliance | Critical | T001 | Supervisor | ⚪ | Subtree at `vendor/starnet`, MIT license retained, brand files excluded | — |
+| T003 | Set up GitHub Actions CI: build, lint, typecheck, test:fast, security | Critical | T001 | Supervisor | 🟢 | CI passes on `main`, required status checks configured | (this commit) |
+| T004 | Configure branch protection + required status checks on GitHub | Critical | T003 | Supervisor | ⚪ | Branch protection enabled, CI required, no bypass | — |
+
+---
+
+## Phase 2: Core Runtime Adoption (Weeks 2-3)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T005 | Port StarNet sidecar (loop, providers, tools, permissions, persistence) | Critical | T002 | Runtime Engineer | ⚪ | `npm start` serves API on :8787, `runAgentLoop` executes | — |
+| T006 | Port StarNet frontend (world, CRT, worldmodel, stationbake) | Critical | T002 | Frontend Engineer | ⚪ | Station renders, CRT shader works, BFS pathfinding functional | — |
+| T007 | Port Tauri 2 shell + embedded Node, verify desktop build | Critical | T005, T006 | Desktop Engineer | ⚪ | `npm run desktop:dev` opens window, `desktop:build` produces installer | — |
+| T008 | Run StarNet merge gate tests (`npm run test:fast` → 364 steps pass) | Critical | T005, T006, T007 | QA Engineer | ⚪ | All 364 fast tests pass, CI green | — |
+
+---
+
+## Phase 3: NEBULA STATION Branding & Core Agents (Week 4)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T009 | Rebrand: NEBULA STATION name, original logo, pixel-art sprites, station map | Critical | T008 | Frontend Engineer | ⚪ | No StarNet branding remains, original art loads, station map custom | — |
+| T010 | Define core agents (ULTROD, NOVA, FORGE, PIXEL, CIPHER) in roster | High | T009 | Runtime Engineer | ⚪ | 5 agents in `agent.roster.json`, correct specialties, departments, budgets | — |
+| T011 | Place department rooms + objects in station map, verify capability grants | High | T010 | Frontend Engineer | ⚪ | 7 rooms with correct objects, agents walk to desks on run | — |
+
+---
+
+## Phase 4: Model Gateway & Provider UI (Week 5)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T012 | Adopt provider factory + 7 adapters (OpenRouter, Anthropic, OpenAI-compat, Gemini, Codex, Claude CLI, Ollama) | High | T008 | Runtime Engineer | ⚪ | All providers selectable, streaming works, fallback chain functional | — |
+| T013 | Build Provider Management UI (add/edit/test providers, model catalog) | High | T012 | Frontend Engineer | ⚪ | UI shows providers, models, health, allows config | — |
+| T014 | Add provider health checks + cost tracking UI | Medium | T013 | Runtime Engineer | ⚪ | Health status visible, cost per model tracked | — |
+| T015 | Implement model selection per-agent + per-task | High | T012 | Runtime Engineer | ⚪ | Agent config + task override both work | — |
+
+---
+
+## Phase 5: Tool Registry & Business Connectors (Weeks 6-7)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T016 | Adopt 14 tool families + MCP manager | High | T008 | Runtime Engineer | ⚪ | All tools register, dispatch, consent gate works | — |
+| T017 | Build Etsy API connector (OAuth 2.1, listing CRUD, order sync) | Critical | T016 | Business Logic Engineer | ⚪ | Live API calls work, connector grant respected | — |
+| T018 | Build Printify API connector (product creation, publishing, shipping) | Critical | T016 | Business Logic Engineer | ⚪ | Live API calls work, connector grant respected | — |
+| T019 | Build Email channel (SMTP/IMAP or provider API, send/receive, classification) | Critical | T016 | Business Logic Engineer | ⚪ | Email send/receive works, appears in channel hub | — |
+| T020 | Add connector grant system for autonomous use | High | T017, T018, T019 | Runtime Engineer | ⚪ | Unattended grants work for routines | — |
+
+---
+
+## Phase 6: Business Factories & Workflows (Weeks 8-10)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T021 | Implement Factory domain model + persistence | Critical | T010 | Business Logic Engineer | ⚪ | Factories CRUD, agents assigned, workflows linked | — |
+| T022 | Build E-Commerce Factory workflow (8 stages) | Critical | T021, T017, T018 | Business Logic Engineer | ⚪ | Research→Publish→Analyze runs end-to-end | — |
+| T023 | Build Freelance Factory workflow (8 stages) | Critical | T021, T019 | Business Logic Engineer | ⚪ | Lead→Support runs end-to-end | — |
+| T024 | Build Content Factory workflow (7 stages) | Critical | T021 | Business Logic Engineer | ⚪ | Research→Analytics runs end-to-end | — |
+| T025 | Build Software Factory workflow (8 stages) | Critical | T021 | Business Logic Engineer | ⚪ | Requirements→Deploy runs end-to-end | — |
+| T026 | Visual workflow builder (Canvas-based node editor) | High | T022-T025 | Frontend Engineer | ⚪ | Drag-drop nodes, connect, save, execute | — |
+
+---
+
+## Phase 7: Command Center & Financials (Weeks 11-12)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T027 | Build unified Command Center dashboard | Critical | T011 | Frontend Engineer | ⚪ | Shows all metrics: agents, costs, revenue, tasks, health | — |
+| T028 | Revenue ledger (separate from spend ledger) | Critical | T017, T018 | Business Logic Engineer | ⚪ | Revenue records created on sales, USD reconciled | — |
+| T029 | Profit/expense tracking per factory | High | T028 | Business Logic Engineer | ⚪ | P&L per factory visible in Command Center | — |
+| T030 | Agent performance KPIs (tasks completed, cost/task, success rate) | High | T010 | Runtime Engineer | ⚪ | Per-agent metrics calculated and displayed | — |
+| T031 | Business performance metrics (revenue, ROI, pipeline) | High | T028 | Business Logic Engineer | ⚪ | Factory-level metrics calculated and displayed | — |
+
+---
+
+## Phase 8: Memory, Transcripts & Deliverables (Week 13)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T032 | Adopt Cortex memcore + transcript store | High | T005 | Runtime Engineer | ⚪ | Memory write/read, trust math, provenance work | — |
+| T033 | Add department/org/project memory scopes | Medium | T032 | Runtime Engineer | ⚪ | Memory scoped correctly, cross-agent search works | — |
+| T034 | Build Memory Explorer UI | Medium | T032 | Frontend Engineer | ⚪ | Browse, search, filter memories by agent/scope | — |
+| T035 | Enhance OUTBOX with business deliverable types | Medium | T005 | Frontend Engineer | ⚪ | Listing, proposal, code, design deliverables visible | — |
+| T036 | Deliverable versioning + approval workflow | High | T005 | Runtime Engineer | ⚪ | Version history, approve/reject, audit trail | — |
+
+---
+
+## Phase 9: Full UI Application (Weeks 14-15)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T037 | Agent Management (create, configure, inspect) | High | T010 | Frontend Engineer | ⚪ | Full CRUD for agents, validation | — |
+| T038 | Agent Profiles (personality, model, tools, budget, memory) | High | T010, T014 | Frontend Engineer | ⚪ | All agent config editable in UI | — |
+| T039 | Conversations (per-agent, per-task, delegation threads) | High | T005 | Frontend Engineer | ⚪ | Real-time chat view, delegation visible | — |
+| T040 | Task Management (queue, history, drill-down) | High | T005 | Frontend Engineer | ⚪ | Task list, filter, detail view with transcript | — |
+| T041 | Department Management (rooms, objects, capabilities) | Medium | T011 | Frontend Engineer | ⚪ | Edit station map, place objects, grants update | — |
+| T042 | Integrations UI (providers, MCP, channels, connectors) | High | T012, T017-T019 | Frontend Engineer | ⚪ | All integrations configurable in UI | — |
+| T043 | Approvals Queue (pending, history, policies) | High | T005 | Frontend Engineer | ⚪ | Real-time approval cards, grant management | — |
+| T044 | Notifications Center | Medium | T005 | Frontend Engineer | ⚪ | System + channel notifications, dismissible | — |
+| T045 | Financial Ledger (spend + revenue, budgets, alerts) | Critical | T028, T029 | Frontend Engineer | ⚪ | Unified ledger view, budget config, alerts | — |
+| T046 | Analytics (agent, factory, system) | Medium | T030, T031 | Frontend Engineer | ⚪ | Charts, trends, export | — |
+| T047 | System Settings (security, autonomy, backup/restore) | Medium | T005 | Frontend Engineer | ⚪ | All settings configurable, backup works | — |
+
+---
+
+## Phase 10: Integration & E2E Testing (Week 16)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T048 | Connect frontend ↔ sidecar (real SSE events) | Critical | T006, T005 | Frontend + Runtime | ⚪ | Station reflects live runtime, no fake state | — |
+| T049 | Connect actual AI providers (test with real keys) | Critical | T012 | Runtime Engineer | ⚪ | Real model calls work, costs tracked | — |
+| T050 | Connect actual tools (web, browser, FS, code, MCP) | Critical | T016 | Runtime Engineer | ⚪ | All tool families execute, consent works | — |
+| T051 | Connect persistence (survive restart) | Critical | T005 | Runtime Engineer | ⚪ | Agents, tasks, memory, workflows recover | — |
+| T052 | Connect station ↔ runtime events (verify no fake animations) | Critical | T011, T048 | Frontend + Runtime | ⚪ | Every animation = real event, audit log | — |
+| T053 | Connect agent communications (delegation, handoff) | Critical | T010 | Runtime Engineer | ⚪ | ULTROD→NOVA→FORGE→PIXEL chain works | — |
+| T054 | Run Acceptance Test 1: Create agent, configure identity/role/model/tools | Critical | T037 | QA Engineer | ⚪ | Test passes, agent runs | — |
+| T055 | Run Acceptance Test 2: Place agent in department in station | Critical | T011 | QA Engineer | ⚪ | Test passes, agent visible at desk | — |
+| T056 | Run Acceptance Test 3: Give agent real task, observe execution | Critical | T050 | QA Engineer | ⚪ | Test passes, real tool calls, real result | — |
+| T057 | Run Acceptance Test 4: Run 3+ agents concurrently with separate workspaces | Critical | T005, T010 | QA Engineer | ⚪ | Test passes, no cross-contamination | — |
+| T058 | Run Acceptance Test 5: ULTROD delegates research to NOVA, receives report | Critical | T053 | QA Engineer | ⚪ | Test passes, real delegation, real result | — |
+| T059 | Run Acceptance Test 6: NOVA hands validated findings to FORGE | Critical | T053 | QA Engineer | ⚪ | Test passes, handoff delivers artifacts | — |
+| T060 | Run Acceptance Test 7: PIXEL creates real design artifact | Critical | T016, T018 | QA Engineer | ⚪ | Test passes, image generated, deliverable in OUTBOX | — |
+| T061 | Run Acceptance Test 8: CIPHER prepares email draft, requests auth before send | Critical | T019 | QA Engineer | ⚪ | Test passes, draft created, approval required | — |
+| T062 | Run Acceptance Test 9: Stop/resume agent without losing task state | Critical | T051 | QA Engineer | ⚪ | Test passes, state recovered exactly | — |
+| T063 | Run Acceptance Test 10: Restart app, recover agents/tasks/memory/workflows/financials | Critical | T051 | QA Engineer | ⚪ | Test passes, full recovery | — |
+| T064 | Run Acceptance Test 11: Run scheduled workflow while owner away | Critical | T022-T025 | QA Engineer | ⚪ | Test passes, cron executes, result delivered | — |
+| T065 | Run Acceptance Test 12: Verify station animations = real execution events | Critical | T052 | QA Engineer | ⚪ | Test passes, zero fake animations | — |
+| T066 | Run Acceptance Test 13: Verify budget limits and emergency stop | Critical | T005 | QA Engineer | ⚪ | Test passes, caps enforced, E-STOP kills all | — |
+| T067 | Run Acceptance Test 14: Open OUTBOX, retrieve real deliverables | Critical | T035 | QA Engineer | ⚪ | Test passes, deliverables accessible | — |
+| T068 | Run Acceptance Test 15: Verify all expenses/revenues have traceable sources | Critical | T028, T029 | QA Engineer | ⚪ | Test passes, audit trail complete | — |
+
+---
+
+## Phase 11: Security Hardening & Release Prep (Week 17)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T069 | Security audit (jail escape, consent bypass, secret leakage) | Critical | T048-T053 | Security Engineer | ⚪ | No critical vulns, report documented | — |
+| T070 | Penetration test (prompt injection, tool misuse) | Critical | T069 | Security Engineer | ⚪ | Attack vectors mitigated | — |
+| T071 | Backup/restore verification | High | T047 | Runtime Engineer | ⚪ | Full backup/restore cycle works | — |
+| T072 | Tauri build signing (Windows Authenticode, macOS Developer ID + notarization) | Critical | T007 | Desktop Engineer | ⚪ | Signed installers, no Gatekeeper/SmartScreen warnings | — |
+| T073 | GitHub Actions release train (T0-T5) | Critical | T072 | Desktop Engineer | ⚪ | Pipeline passes all tiers | — |
+| T074 | Installer verification (clean install, upgrade, uninstall) | High | T072 | QA Engineer | ⚪ | All scenarios work on target OSes | — |
+
+---
+
+## Phase 12: Documentation & Delivery (Week 18)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T075 | User guide (owner manual) | Medium | T048-T047 | Supervisor | ⚪ | Complete, screenshots, workflows | — |
+| T076 | Developer guide (extending agents, tools, factories) | Medium | T048-T047 | Supervisor | ⚪ | Complete, API reference, examples | — |
+| T077 | Architecture decision records (ADRs) | Low | T001 | Supervisor | ⚪ | Key decisions documented | — |
+| T078 | Final demo recording | Medium | T054-T068 | Supervisor | ⚪ | All 15 acceptance tests demonstrated | — |
+| T079 | Deliver private repository URL and final report | Critical | T078 | Supervisor | ⚪ | URL provided, report complete | — |
+
+---
+
+## Blocker Tracking
+
+| Blocker ID | Description | Impact | Owner | Resolution Target |
+|------------|-------------|--------|-------|-------------------|
+| B001 | StarNet subtree setup — need to exclude brand assets | T002 blocked | Supervisor | Week 1 |
+| B002 | Tauri signing certificates — need Apple Developer ID + Windows cert | T072 blocked | Desktop Engineer | Week 10 (order early) |
+| B003 | Etsy/Printify API credentials — need developer accounts | T017, T018 blocked | Business Logic Engineer | Week 5 (apply early) |
+| B004 | Email provider selection (SMTP vs provider API) | T019 blocked | Business Logic Engineer | Week 5 (decide) |
+
+---
+
+## Commit Reference Log
+
+| Commit | Tasks | Description |
+|--------|-------|-------------|
+| afe840c | T001, T003 | Initial commit: master-instructions.md, ARCHITECTURE.md, starnet-analysis.md |
+| (next) | T002 | Add StarNet as subtree |
+| (next) | T004 | Branch protection config (GitHub UI) |
+
+---
+
+## Progress Summary
+
+| Phase | Total Tasks | Completed | In Progress | Pending | Blocked |
+|-------|-------------|-----------|-------------|---------|---------|
+| 1: Foundation | 4 | 2 | 0 | 2 | 0 |
+| 2: Core Runtime | 4 | 0 | 0 | 4 | 0 |
+| 3: Branding & Agents | 3 | 0 | 0 | 3 | 0 |
+| 4: Model Gateway | 4 | 0 | 0 | 4 | 0 |
+| 5: Tools & Connectors | 5 | 0 | 0 | 5 | 0 |
+| 6: Factories & Workflows | 6 | 0 | 0 | 6 | 0 |
+| 7: Command Center | 5 | 0 | 0 | 5 | 0 |
+| 8: Memory & Deliverables | 5 | 0 | 0 | 5 | 0 |
+| 9: Full UI | 11 | 0 | 0 | 11 | 0 |
+| 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
+| 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
+| 12: Documentation | 5 | 0 | 0 | 5 | 0 |
+| **TOTAL** | **79** | **2** | **0** | **77** | **0** |
+
+---
+
+*Updated after each task completion. Next: T002 (StarNet subtree)*

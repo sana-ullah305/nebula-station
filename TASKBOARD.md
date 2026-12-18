@@ -75,7 +75,7 @@
 
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
-| T021 | Implement Factory domain model + persistence | Critical | T010 | Business Logic Engineer | ⚪ | Factories CRUD, agents assigned, workflows linked | — |
+| T021 | Implement Factory domain model + persistence | Critical | T010 | Business Logic Engineer | 🟢 | Factories CRUD, agents assigned, workflows linked | 45892a1 |
 | T022 | Build E-Commerce Factory workflow (8 stages) | Critical | T021, T017, T018 | Business Logic Engineer | ⚪ | Research→Publish→Analyze runs end-to-end | — |
 | T023 | Build Freelance Factory workflow (8 stages) | Critical | T021, T019 | Business Logic Engineer | ⚪ | Lead→Support runs end-to-end | — |
 | T024 | Build Content Factory workflow (7 stages) | Critical | T021 | Business Logic Engineer | ⚪ | Research→Analytics runs end-to-end | — |
@@ -202,6 +202,7 @@
 | 774ce89 | T014 | Add provider health checks + cost tracking UI |
 || fcb19a3 | T015 | Implement model selection per-agent + per-task |
 | bc58997 | T016 | Adopt 14 tool families + MCP manager |
+| 45892a1 | T021 | Implement Factory domain model + persistence |
 
 ---
 
@@ -214,15 +215,15 @@
 | 3: Branding & Agents | 3 | 3 | 0 | 0 | 0 |
 | 4: Model Gateway | 4 | 4 | 0 | 0 | 0 |
 | 5: Tools & Connectors | 5 | 1 | 0 | 4 | 0 |
-| 6: Factories & Workflows | 6 | 0 | 0 | 6 | 0 |
+| 6: Factories & Workflows | 6 | 1 | 0 | 5 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
 | 8: Memory & Deliverables | 5 | 0 | 0 | 5 | 0 |
 | 9: Full UI | 11 | 0 | 0 | 11 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **14** | **0** | **63** | **2** |
+| **TOTAL** | **79** | **15** | **0** | **62** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T017 (Etsy connector).*
+*Updated after each task completion.* Next: T022 (E-Commerce Factory workflow).*

@@ -343,6 +343,20 @@
   .agent-field { display: flex; flex-direction: column; gap: 3px; }
   .agent-field label { font-size: 0.64rem; color: var(--muted); }
   .agent-field input, .agent-field select { background: #05080d; border: 1px solid rgba(56,189,248,0.25); color: var(--text); border-radius: 4px; padding: 3px 6px; font-family: inherit; font-size: 0.75rem; }
+
+  /* NEBULA STATION — Agent Profile deep-dive view */
+  .profile-view { display: flex; flex-direction: column; gap: 8px; max-height: 82vh; overflow-y: auto; }
+  .profile-section { border: 1px solid rgba(56, 189, 248, 0.15); border-radius: 8px; padding: 6px 8px; background: rgba(17, 25, 43, 0.4); display: flex; flex-direction: column; gap: 5px; }
+  .profile-section-title { font-weight: bold; color: var(--accent); font-size: 0.72rem; letter-spacing: 0.05em; border-bottom: 1px solid rgba(56, 189, 248, 0.15); padding-bottom: 3px; margin-bottom: 2px; }
+  .profile-field { display: flex; flex-direction: column; gap: 3px; }
+  .profile-field label { font-size: 0.64rem; color: var(--muted); }
+  .profile-field input, .profile-field select { background: #05080d; border: 1px solid rgba(56,189,248,0.25); color: var(--text); border-radius: 4px; padding: 3px 6px; font-family: inherit; font-size: 0.75rem; }
+  .profile-readonly { color: var(--muted); font-size: 0.72rem; background: #05080d; border: 1px solid rgba(56,189,248,0.25); border-radius: 4px; padding: 3px 6px; display: inline-block; }
+  .profile-hint { font-size: 0.62rem; color: var(--muted); }
+  .profile-model-row { display: flex; align-items: center; gap: 8px; }
+  .profile-health { display: flex; align-items: center; gap: 5px; font-size: 0.68rem; margin-left: auto; }
+  .profile-cost { font-size: 0.66rem; color: var(--muted); margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .profile-form { margin-top: 6px; padding: 8px; border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; background: rgba(17, 25, 43, 0.4); display: flex; flex-direction: column; gap: 6px; }
   .badge { font-size: 0.65rem; padding: 1px 6px; border-radius: 4px; border: 1px solid; display: inline-block; }
   .specialty-owner, .specialty-chief { color: var(--accent); border-color: var(--accent); background: rgba(56,189,248,0.12); }
   .specialty-researcher { color: #a78bfa; border-color: #a78bfa; background: rgba(167,139,250,0.12); }

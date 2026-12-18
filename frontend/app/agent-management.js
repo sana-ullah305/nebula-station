@@ -49,6 +49,16 @@ export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high'];
 export const APPROVAL_MODES = ['full', 'ask'];
 export const EXECUTION_PROFILES = ['station-gear', 'trusted-project'];
 
+/** Human-readable role descriptions per specialty (personality / role section). */
+export const AGENT_ROLE_DESCRIPTIONS = {
+  owner: 'Station owner — ultimate authority; full tool consent, cross-department access.',
+  chief: 'Chief of staff — dispatch, planning, negotiation, budget oversight.',
+  researcher: 'Research — web/arxiv/market analysis, source triangulation, lead scouting.',
+  engineer: 'Engineering — code execution, debugging, refactoring, test writing, verification.',
+  writer: 'Writing & design — image generation, branding, pitch decks, ghostwriting.',
+  marketer: 'Marketing — email classification/drafting, announcements, translation.'
+};
+
 /** Default budget caps for a newly created agent. */
 const DEFAULT_BUDGET = { runCapUsd: 5, agentDailyCapUsd: 25, globalDailyCapUsd: 100 };
 
@@ -66,6 +76,9 @@ export class AgentManager {
     this.filters = { specialty: '', department: '', status: '', q: '' };
     this._editingId = null;   // agent being created/edited in the form
     this._viewingId = null;   // agent being inspected in the detail view
+    this._profileId = null;   // agent being profiled in the deep-dive view
+    this._providers = [];     // provider configs (cached health + models)
+    this._costSummary = null; // per-model cost summary
 
     this.el = this._createPanel();
     if (this.container) this.container.appendChild(this.el);
@@ -83,6 +96,8 @@ export class AgentManager {
     if (hidden) {
       this._editingId = null;
       this._viewingId = null;
+      this._profileId = null;
+      this.el.querySelector('#agents-profile').style.display = 'none';
       this.fetchAgents();
     }
     return this;
@@ -223,6 +238,63 @@ export class AgentManager {
     return errors;
   }
 
+  /* ---------------------------------------------------------------- provider health + cost (T014/T015 wiring) */
+
+  /** Fetch provider configs (with cached health from POST /api/providers/:id/test) and the per-model cost summary. Best effort. */
+  async fetchProviderHealth() {
+    try {
+      const res = await fetch(`${this.apiBase}/api/providers`);
+      if (!res.ok) throw new Error(`Providers list failed (${res.status})`);
+      const data = await res.json();
+      this._providers = Array.isArray(data.providers) ? data.providers : [];
+      await this.fetchCosts();
+      return this._providers;
+    } catch (e) {
+      this._providers = [];
+      this._costSummary = null;
+      console.warn('[NEBULA STATION] AgentManager: failed to fetch provider health', e);
+      return this._providers;
+    }
+  }
+
+  async fetchCosts() {
+    try {
+      const res = await fetch(`${this.apiBase}/api/providers/cost`);
+      if (!res.ok) throw new Error(`Cost summary failed (${res.status})`);
+      const data = await res.json();
+      this._costSummary = data || {};
+      return this._costSummary;
+    } catch (e) {
+      this._costSummary = null;
+      console.warn('[NEBULA STATION] AgentManager: failed to fetch cost summary', e);
+      return null;
+    }
+  }
+
+  /**
+   * Cached health for the provider backing the agent's model choice.
+   * Exact provider+model match wins, otherwise any configured provider of the same type.
+   */
+  _providerHealthFor(provider, modelId) {
+    if (!provider) return null;
+    const exact = this._providers.find((p) => p.provider === provider && p.modelId === modelId);
+    const byType = this._providers.find((p) => p.provider === provider);
+    const cfg = exact || byType;
+    if (!cfg) return null;
+    return {
+      ok: !!cfg.health,
+      latencyMs: Number(cfg.latencyMs || 0),
+      checkedAt: cfg.healthCheckedAt,
+      error: cfg.healthError
+    };
+  }
+
+  _costForModel(modelId) {
+    if (!modelId) return null;
+    const byModel = (this._costSummary && this._costSummary.byModel) || {};
+    return byModel[modelId] !== undefined ? byModel[modelId] : null;
+  }
+
   /* ---------------------------------------------------------------- element creation */
 
   _createPanel() {
@@ -342,6 +414,127 @@ export class AgentManager {
           <div id="agents-form-msg" class="msg"></div>
         </div>
       </form>
+      <div id="agents-profile" class="profile-view" style="display:none">
+        <div class="panel-header">
+          <div class="panel-title">Agent Profile</div>
+          <div class="panel-actions">
+            <button id="profile-back" class="btn btn-ghost">← Back</button>
+          </div>
+        </div>
+        <form id="agents-profile-form" class="profile-form">
+          <input type="hidden" name="id">
+          <section class="profile-section">
+            <div class="profile-section-title">Identity</div>
+            <div class="profile-field">
+              <label>Name <span style="color:var(--bad)">*</span></label>
+              <input name="name" placeholder="e.g. ULTROD">
+            </div>
+            <div class="profile-field">
+              <label>Role / Specialty <span style="color:var(--bad)">*</span></label>
+              <select name="specialty">${AGENT_SPECIALTIES.map((s) => `<option value="${s}">${s}</option>`).join('')}</select>
+            </div>
+            <div class="profile-field">
+              <label>Department</label>
+              <select name="departmentId"><option value="">none</option>${AGENT_DEPARTMENTS.map((d) => `<option value="${d}">${d}</option>`).join('')}</select>
+            </div>
+            <div class="profile-field">
+              <label>Skin</label>
+              <input name="skin" placeholder="e.g. ultrod">
+            </div>
+            <div class="profile-field">
+              <label>Workspace</label>
+              <span class="profile-readonly" id="profile-workspace">—</span>
+            </div>
+          </section>
+          <section class="profile-section">
+            <div class="profile-section-title">Personality</div>
+            <div class="profile-field">
+              <label>Persona</label>
+              <input name="persona" placeholder="e.g. professional">
+            </div>
+            <div class="profile-field">
+              <label>Role description</label>
+              <span class="profile-readonly" id="profile-role">—</span>
+            </div>
+            <div class="profile-hint">Persona drives the agent's voice and behavior; role/specialty determines its desk and capabilities in the station.</div>
+          </section>
+          <section class="profile-section">
+            <div class="profile-section-title">Model</div>
+            <div class="profile-field profile-model-row">
+              <label>Provider <span style="color:var(--bad)">*</span></label>
+              <select name="model.provider">${AGENT_PROVIDERS.map((p) => `<option value="${p}">${p}</option>`).join('')}</select>
+              <span id="profile-model-health" class="profile-health"><span class="dot"></span><span>not tested</span></span>
+            </div>
+            <div class="profile-field">
+              <label>Model ID <span style="color:var(--bad)">*</span></label>
+              <input name="model.modelId" placeholder="e.g. anthropic/claude-3.5-sonnet">
+              <span id="profile-model-cost" class="profile-cost">tracked spend: —</span>
+            </div>
+            <div class="profile-field">
+              <label>Tier</label>
+              <select name="model.tier">${AGENT_TIERS.map((t) => `<option value="${t}">${t}</option>`).join('')}</select>
+            </div>
+            <div class="profile-field">
+              <label>Reasoning Effort</label>
+              <select name="model.reasoningEffort">${REASONING_EFFORTS.map((e) => `<option value="${e}">${e}</option>`).join('')}</select>
+            </div>
+            <div class="profile-field profile-health-row">
+              <button type="button" id="profile-health-refresh" class="btn btn-sm">Refresh health</button>
+              <span class="profile-hint">Health comes from Provider Management (POST /api/providers/:id/test); cost is tracked per model (GET /api/providers/cost).</span>
+            </div>
+          </section>
+          <section class="profile-section">
+            <div class="profile-section-title">Tools &amp; Consent</div>
+            <div class="profile-field">
+              <label>Skills / tools (comma separated)</label>
+              <input name="skills" placeholder="e.g. plan, decision-1-3-1, shell.exec">
+              <span class="profile-hint">Which tools the agent may invoke. Consent gate applies at runtime (T016/T020).</span>
+            </div>
+            <div class="profile-field">
+              <label>Approval Mode</label>
+              <select name="approvalMode">${APPROVAL_MODES.map((m) => `<option value="${m}">${m}</option>`).join('')}</select>
+              <span class="profile-hint">full = every tool call needs approval; ask = consent per call.</span>
+            </div>
+            <div class="profile-field">
+              <label>Execution Profile</label>
+              <select name="executionProfile">${EXECUTION_PROFILES.map((p) => `<option value="${p}">${p}</option>`).join('')}</select>
+            </div>
+          </section>
+          <section class="profile-section">
+            <div class="profile-section-title">Budget</div>
+            <div class="profile-field">
+              <label>Run Cap (USD)</label>
+              <input name="budget.runCapUsd" type="number" min="0" step="0.01" placeholder="0">
+            </div>
+            <div class="profile-field">
+              <label>Agent Daily Cap (USD)</label>
+              <input name="budget.agentDailyCapUsd" type="number" min="0" step="0.01" placeholder="0">
+            </div>
+            <div class="profile-field">
+              <label>Global Daily Cap (USD)</label>
+              <input name="budget.globalDailyCapUsd" type="number" min="0" step="0.01" placeholder="0">
+            </div>
+            <div class="profile-hint">Caps enforced by the sidecar cost tracker (T014). Agent daily cap must not exceed the global daily cap.</div>
+          </section>
+          <section class="profile-section">
+            <div class="profile-section-title">Memory &amp; Scopes</div>
+            <div class="profile-field">
+              <label>Memory scope</label>
+              <span class="profile-readonly" id="profile-memory-scope">org-scoped</span>
+              <span class="profile-hint">Department-scoped memory requires a department id. Agents read org-scoped memories and their own department-scoped memories; scopes (T033): org / department / project / stream.</span>
+            </div>
+            <div class="profile-field">
+              <label>Memory department</label>
+              <span class="profile-hint">The Department above is this agent's memory-scoping department (T033 department scope).</span>
+            </div>
+          </section>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save Profile</button>
+            <button type="button" id="profile-cancel" class="btn btn-ghost">Cancel</button>
+            <div id="profile-form-msg" class="msg"></div>
+          </div>
+        </form>
+      </div>
       <div id="agents-detail" class="detail" style="display:none"></div>
     `;
     return panel;
@@ -365,6 +558,16 @@ export class AgentManager {
     el.querySelectorAll('#agents-specialty, #agents-department, #agents-status').forEach((sel) => {
       sel.addEventListener('change', () => { this._readFilters(); this.fetchAgents(); });
     });
+
+    // Profile deep-dive view bindings.
+    const profileBack = el.querySelector('#profile-back');
+    const profileCancel = el.querySelector('#profile-cancel');
+    const profileForm = el.querySelector('#agents-profile-form');
+    const healthRefresh = el.querySelector('#profile-health-refresh');
+    if (profileBack) profileBack.addEventListener('click', () => this._closeProfile());
+    if (profileCancel) profileCancel.addEventListener('click', (e) => { e.preventDefault(); this._closeProfile(); });
+    if (healthRefresh) healthRefresh.addEventListener('click', (e) => { e.preventDefault(); this.fetchProviderHealth(); });
+    if (profileForm) profileForm.addEventListener('submit', (e) => this._saveProfile(e));
     el.querySelector('#agents-q').addEventListener('keypress', (e) => { if (e.key === 'Enter') { e.preventDefault(); this._readFilters(); this.fetchAgents(); } });
 
     form.addEventListener('submit', (e) => {
@@ -386,6 +589,7 @@ export class AgentManager {
       const btn = e.target.closest('button');
       if (btn && btn.dataset.action === 'close-detail') this._closeDetail();
       if (btn && btn.dataset.action === 'edit-agent') this._openForm(btn.dataset.agentId);
+      if (btn && btn.dataset.action === 'profile-agent') this._openProfile(btn.dataset.agentId);
       if (btn && btn.dataset.action === 'delete-agent') this._delete(btn.dataset.agentId);
     });
   }
@@ -551,6 +755,173 @@ export class AgentManager {
     }
   }
 
+  /* ---------------------------------------------------------------- profile deep-dive view */
+
+  /** Open the profile deep-dive view for the given agent. */
+  _openProfile(id) {
+    this._editingId = null;
+    this._viewingId = null;
+    this._profileId = id;
+    this.el.querySelector('#agents-list').style.display = 'none';
+    this.el.querySelector('#agents-detail').style.display = 'none';
+    this.el.querySelector('#agents-form').style.display = 'none';
+    this.el.querySelector('#agents-profile').style.display = 'flex';
+    this._renderProfile(id);
+    this.fetchProviderHealth(); // best effort: populates health chip + tracked cost
+  }
+
+  /** Close the profile view and return to the agent list. */
+  _closeProfile() {
+    this._profileId = null;
+    this.el.querySelector('#agents-profile').style.display = 'none';
+    this.el.querySelector('#agents-list').style.display = '';
+  }
+
+  /** Render the agent's full config into the profile form (all fields editable). */
+  _renderProfile(id) {
+    const agent = this.getAgent(id);
+    const form = this.el.querySelector('#agents-profile-form');
+    const msg = this.el.querySelector('#profile-form-msg');
+    msg.textContent = '';
+    msg.className = 'msg';
+    form.elements['id'].value = agent.id || '';
+    form.elements['name'].value = agent.name || '';
+    form.elements['specialty'].value = agent.specialty || '';
+    form.elements['departmentId'].value = agent.departmentId || '';
+    form.elements['persona'].value = agent.persona || '';
+    form.elements['skin'].value = agent.skin || '';
+    if (agent.model) {
+      form.elements['model.provider'].value = agent.model.provider || '';
+      form.elements['model.modelId'].value = agent.model.modelId || '';
+      form.elements['model.tier'].value = agent.model.tier || '';
+      form.elements['model.reasoningEffort'].value = agent.model.reasoningEffort || '';
+    }
+    form.elements['approvalMode'].value = agent.approvalMode || '';
+    form.elements['executionProfile'].value = agent.executionProfile || '';
+    form.elements['skills'].value = Array.isArray(agent.skills) ? agent.skills.join(', ') : '';
+    if (agent.budget) {
+      form.elements['budget.runCapUsd'].value = agent.budget.runCapUsd ?? '';
+      form.elements['budget.agentDailyCapUsd'].value = agent.budget.agentDailyCapUsd ?? '';
+      form.elements['budget.globalDailyCapUsd'].value = agent.budget.globalDailyCapUsd ?? '';
+    }
+    this.el.querySelector('#profile-workspace').textContent = agent.workspaceId || '—';
+    this.el.querySelector('#profile-role').textContent = AGENT_ROLE_DESCRIPTIONS[agent.specialty] || '—';
+    const scope = agent.departmentId
+      ? `department-scoped (${this._escapeHtml(agent.departmentId)})`
+      : 'org-scoped (all agents)';
+    this.el.querySelector('#profile-memory-scope').textContent = scope;
+    this._renderHealthChip(agent.model);
+    const cost = agent.model ? this._costForModel(agent.model.modelId) : null;
+    this.el.querySelector('#profile-model-cost').textContent = cost !== null
+      ? `tracked spend: $${Number(cost).toFixed(4)}`
+      : 'tracked spend: —';
+  }
+
+  _renderHealthChip(model) {
+    const chip = this.el.querySelector('#profile-model-health');
+    const dot = chip.querySelector('.dot');
+    const label = chip.querySelector('span');
+    const health = model ? this._providerHealthFor(model.provider, model.modelId) : null;
+    if (!health) {
+      dot.className = 'dot';
+      label.textContent = 'no provider configured';
+      return;
+    }
+    dot.className = `dot ${health.ok ? 'online' : ''}`;
+    label.textContent = health.ok
+      ? `healthy (${health.latencyMs}ms)`
+      : health.checkedAt ? 'unhealthy' : 'not tested';
+  }
+
+  /** Read every editable profile field from the form into a PUT-able patch. */
+  _readProfileForm(form) {
+    return {
+      name: form.elements['name'].value,
+      specialty: form.elements['specialty'].value,
+      departmentId: form.elements['departmentId'].value,
+      persona: form.elements['persona'].value,
+      skin: form.elements['skin'].value,
+      model: {
+        provider: form.elements['model.provider'].value,
+        modelId: form.elements['model.modelId'].value,
+        tier: form.elements['model.tier'].value,
+        reasoningEffort: form.elements['model.reasoningEffort'].value
+      },
+      approvalMode: form.elements['approvalMode'].value,
+      executionProfile: form.elements['executionProfile'].value,
+      skills: form.elements['skills'].value.split(',').map((s) => s.trim()).filter(Boolean),
+      budget: {
+        runCapUsd: Number(form.elements['budget.runCapUsd'].value) || 0,
+        agentDailyCapUsd: Number(form.elements['budget.agentDailyCapUsd'].value) || 0,
+        globalDailyCapUsd: Number(form.elements['budget.globalDailyCapUsd'].value) || 0
+      }
+    };
+  }
+
+  async _saveProfile(e) {
+    e.preventDefault();
+    const form = this.el.querySelector('#agents-profile-form');
+    const msg = this.el.querySelector('#profile-form-msg');
+    const id = (form.elements['id'].value || this._profileId || '').trim();
+    msg.textContent = '';
+    msg.className = 'msg';
+    if (!id) {
+      msg.className = 'msg bad';
+      msg.textContent = 'No agent id to save';
+      return;
+    }
+    const data = this._readProfileForm(form);
+    try {
+      await this.saveProfile(id, data);
+      this._closeProfile();
+    } catch (err) {
+      msg.className = 'msg bad';
+      msg.textContent = err.message || 'Save failed';
+      console.warn('[NEBULA STATION] AgentManager: profile save failed', err);
+    }
+  }
+
+  /**
+   * Save an agent profile via PUT /api/agents/:id.
+   * Emits profile.saved on acceptance, profile.updated after the list refresh,
+   * profile.error on validation or transport failure.
+   */
+  async saveProfile(id, data) {
+    const errors = this.validate(data, false);
+    if (errors.length > 0) {
+      const err = new Error(errors.join('; '));
+      bus.emit('profile.error', { id, error: err.message });
+      throw err;
+    }
+    const agent = this.getAgent(id);
+    if (!agent) {
+      const err = new Error('Agent not found');
+      bus.emit('profile.error', { id, error: err.message });
+      throw err;
+    }
+    try {
+      const res = await fetch(`${this.apiBase}/api/agents/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || `Update failed (${res.status})`);
+      }
+      const updated = await res.json();
+      this._notify(`Profile saved: ${updated.agent.name}`, 'ok');
+      bus.emit('profile.saved', { agent: updated.agent, id });
+      await this.fetchAgents();
+      bus.emit('profile.updated', { agent: updated.agent });
+      return updated.agent;
+    } catch (e) {
+      bus.emit('profile.error', { id, error: e.message });
+      console.warn('[NEBULA STATION] AgentManager: profile save failed', e);
+      throw e;
+    }
+  }
+
   async _delete(id) {
     try {
       await this.deleteAgent(id);
@@ -606,6 +977,7 @@ export class AgentManager {
       </div>
       <div class="form-actions" style="margin-top:6px">
         <button data-agent-id="${agent.id}" data-action="edit-agent" class="btn btn-primary">Configure</button>
+        <button data-agent-id="${agent.id}" data-action="profile-agent" class="btn btn-sm">Profile</button>
         <button data-agent-id="${agent.id}" data-action="delete-agent" class="btn btn-sm btn-danger">Delete</button>
       </div>
     `;

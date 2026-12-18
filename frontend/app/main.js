@@ -115,6 +115,8 @@ async function main() {
     bus.on('agent.updated', (e) => { ui.notify(`agent configured: ${e.detail.agent?.name}`); });
     bus.on('agent.deleted', (e) => { ui.notify(`agent deleted: ${e.detail.agent?.name}`); });
     bus.on('agent.selected', (e) => { if (e.detail.agent) ui.notify(`agent: ${e.detail.agent.name}`); });
+    bus.on('profile.saved', (e) => { ui.notify(`profile saved: ${e.detail.agent?.name}`); });
+    bus.on('profile.error', (e) => { ui.setStatus('error'); ui.notify(`profile: ${e.detail.error || 'error'}`); });
    }
 
   // 5. Agents (animation driven by runtime events).

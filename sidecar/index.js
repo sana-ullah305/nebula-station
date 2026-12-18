@@ -23,6 +23,7 @@ import { createTranscriptStore, ROW_KINDS } from './transcriptstore.js';
 import { createMemCore } from './memcore.js';
 import { createConcurrencyGate, createRunTable } from './concurrency.js';
 import { resolveTools, createCapGate, attenuate } from './capability/resolve.js';
+import { CAP_REGISTRY } from './capability/registry.js';
 import { atomicRead, atomicWrite, ensureDir } from './persistence.js';
 import { createFactoryStore } from './factory-store.js';
 import { createDeliverableStore } from './deliverables/index.js';
@@ -61,6 +62,43 @@ let workflowEngine = null;
 let providerConfigs = new Map();
 let providerSeq = 0;
 const PROVIDERS_PATH = join(WORKSPACES_ROOT, 'providers.json');
+
+// Department / capability grant state (T041).
+// NOTE: sidecar has no persistent world model (there is no sidecar/worldmodel.js
+// and rooms/objects are passed per-run to resolveTools), so the department layout
+// below is a minimal non-persistent seed mirroring the frontend station map (T011).
+// Capability grants are tracked in memory only and are lost on restart.
+const DEPARTMENTS = [
+  { id: 'bridge', name: 'Command Center', type: 'bridge', objects: ['computer', 'orchestrator'] },
+  { id: 'research', name: 'Research Laboratory', type: 'research', objects: ['dish', 'cabinet', 'notebook'] },
+  { id: 'engineering', name: 'Factory Bay', type: 'engineering', objects: ['workbench', 'cabinet', 'notebook'] },
+  { id: 'studio', name: 'Creative Studio', type: 'studio', objects: ['studio', 'cabinet', 'notebook'] },
+  { id: 'mess', name: 'Comms Department', type: 'mess', objects: ['dish', 'cabinet', 'notebook'] },
+  { id: 'quarters', name: 'Finance/Dev Lab', type: 'quarters', objects: ['computer', 'cabinet', 'notebook'] },
+  { id: 'workshop', name: 'Storage/OUTBOX', type: 'workshop', objects: ['cabinet', 'notebook'] },
+];
+
+/** Capability ids granted by a single object type (from the capability registry). */
+function capsForObject(objectType) {
+  const grants = CAP_REGISTRY[objectType];
+  if (!grants) return [];
+  return grants.flatMap((g) => (typeof g === 'string' ? [g] : [g.capId]));
+}
+
+/** Capability ids granted by a department's placed objects (deduplicated). */
+function capsForDepartment(dept) {
+  const seen = new Set();
+  for (const objectType of dept.objects || []) {
+    for (const cap of capsForObject(objectType)) seen.add(cap);
+  }
+  return [...seen];
+}
+
+/** In-memory capability grants keyed by `{departmentId}:{objectType}:{capId}`. */
+const capabilityGrants = new Map();
+function grantKey(departmentId, objectType, capId) {
+  return `${departmentId}:${objectType}:${capId}`;
+}
 
 // Normalize provider getModels() output into a flat array of { id, display_name }.
 function normalizeModels(raw) {
@@ -611,7 +649,62 @@ async function handleRequest(req, res) {
       res.end(JSON.stringify({ runId, messages: result.messages, cost: result.cost, turns: result.turns, model: runModel }));
       return;
     }
-    
+
+    // GET /api/departments — list departments/rooms with objects and capabilities
+    if (path === '/api/departments' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        departments: DEPARTMENTS.map((d) => ({ ...d, capabilities: capsForDepartment(d) }))
+      }));
+      return;
+    }
+
+    // GET /api/capabilities — list capability grants (object type -> grants)
+    if (path === '/api/capabilities' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        capabilities: Object.entries(CAP_REGISTRY).map(([objectType, grants]) => ({
+          objectType,
+          grants
+        }))
+      }));
+      return;
+    }
+
+    // POST /api/capabilities/:id/grant — grant a capability to a department/object
+    const grantMatch = path.match(/^\/api\/capabilities\/(.+)\/grant$/);
+    if (grantMatch && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const input = JSON.parse(body || '{}');
+      const { departmentId, objectType, capId } = input;
+      if (!departmentId || !objectType || !capId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'departmentId, objectType and capId are required' }));
+        return;
+      }
+      const dept = DEPARTMENTS.find((d) => d.id === departmentId);
+      if (!dept) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Department not found' }));
+        return;
+      }
+      const key = grantKey(departmentId, objectType, capId);
+      const grant = {
+        id: key,
+        departmentId,
+        objectType,
+        capId,
+        grantedAt: Date.now(),
+        granted: true
+      };
+      capabilityGrants.set(key, grant);
+      bus.emitValidated('capability.grant', { grant });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ grant }));
+      return;
+    }
+
     if (path === '/api/agents' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ agents: agentRoster }));

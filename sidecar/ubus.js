@@ -60,6 +60,12 @@ export const UBUS_EVENTS = {
   'crew.tool_step': 'crew.tool_step',
   'session.peek': 'session.peek',
   
+  // Workflow events
+  'workflow.start': 'workflow.start',
+  'workflow.step': 'workflow.step',
+  'workflow.end': 'workflow.end',
+  'workflow.approval_required': 'workflow.approval_required',
+
   // Cron/Nightshift
   'cron.tick': 'cron.tick',
   'cron.job.start': 'cron.job.start',

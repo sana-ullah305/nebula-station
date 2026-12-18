@@ -26,6 +26,8 @@ import { resolveTools, createCapGate, attenuate } from './capability/resolve.js'
 import { atomicRead, atomicWrite, ensureDir } from './persistence.js';
 import { createFactoryStore } from './factory-store.js';
 import { runAgentLoop } from './loop.js';
+import { createWorkflowEngine } from './workflow.js';
+import { CONTENT_FACTORY_WORKFLOW } from './workflows/content-factory.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -45,6 +47,7 @@ let transcriptStore = null;
 let concurrencyGate = null;
 let runTable = null;
 let factoryStore = null;
+let workflowEngine = null;
 
 // Provider management state (configured providers + health/models cache)
 let providerConfigs = new Map();
@@ -195,6 +198,19 @@ async function initialize() {
   // Initialize factory store (WORKSPACES/factories.json)
   factoryStore = createFactoryStore({ workspacesRoot: WORKSPACES_ROOT, agentRoster });
   await factoryStore.load();
+
+  // Initialize workflow engine and register the Content Factory workflow
+  workflowEngine = createWorkflowEngine({
+    bus,
+    factoryStore,
+    toolRegistry,
+    getProvider,
+    buildCapCtx,
+    resolveRunModel,
+    getAgent,
+    limits: { maxTurns: 25, maxTokens: 50000, maxCost: 5.00 }
+  });
+  workflowEngine.registerWorkflow(CONTENT_FACTORY_WORKFLOW);
   
   // Initialize tool registry
   toolRegistry = makeRegistry({
@@ -686,19 +702,72 @@ async function handleRequest(req, res) {
 
      // DELETE /api/factories/:id — delete a factory
      if (req.method === 'DELETE' && id) {
-      const ok = await factoryStore.delete(id);
-      if (!ok) {
-       res.writeHead(404, { 'Content-Type': 'application/json' });
-       res.end(JSON.stringify({ error: 'Factory not found' }));
-       return;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-      return;
+     const ok = await factoryStore.delete(id);
+     if (!ok) {
+     res.writeHead(404, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Factory not found' }));
+     return;
+     }
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ ok: true }));
+     return;
      }
     }
 
-    // 404
+    // Workflow API: GET /api/workflows — list registered workflows
+    if (path === '/api/workflows' && req.method === 'GET') {
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ workflows: workflowEngine.listWorkflows() }));
+     return;
+    }
+
+    // Workflow API: POST /api/factories/:id/workflows/:workflowId/run — run a workflow
+    const wfRunMatch = path.match(/^\/api\/factories\/(.*?)\/workflows\/(.*?)\/run$/);
+    if (wfRunMatch && req.method === 'POST') {
+     const factoryId = wfRunMatch[1];
+     const workflowId = wfRunMatch[2];
+     let body = '';
+     for await (const chunk of req) body += chunk;
+     const { inputs, trigger } = JSON.parse(body || '{}');
+     try {
+     const run = await workflowEngine.runWorkflow(factoryId, workflowId, inputs || {}, trigger || 'manual');
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ run }));
+     return;
+     } catch (e) {
+     res.writeHead(400, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: e.message }));
+     return;
+     }
+    }
+
+    // Workflow API: GET /api/factories/:id/workflows — list runs for a factory
+    const wfListMatch = path.match(/^\/api\/factories\/(.*?)\/workflows$/);
+    if (wfListMatch && req.method === 'GET') {
+     const factoryId = wfListMatch[1];
+     const runs = workflowEngine.listRunsForFactory(factoryId);
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ runs }));
+     return;
+    }
+
+    // Workflow API: GET /api/factories/:id/workflows/:runId — get a run
+    const wfGetMatch = path.match(/^\/api\/factories\/(.*?)\/workflows\/(.*?)$/);
+    if (wfGetMatch && req.method === 'GET') {
+     const factoryId = wfGetMatch[1];
+     const runId = wfGetMatch[2];
+     const run = workflowEngine.getRun(runId);
+     if (!run) {
+     res.writeHead(404, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Workflow run not found' }));
+     return;
+     }
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ run }));
+     return;
+    }
+
+     // 404
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Not found' }));
    
@@ -740,4 +809,4 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
   });
 }
 
-export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, concurrencyGate, runTable, resolveRunModel, getProvider };
+export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine };

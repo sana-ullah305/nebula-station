@@ -122,7 +122,7 @@
 | T044 | Notifications Center | Medium | T005 | Frontend Engineer | 🟢 | System + channel notifications, dismissible | a62cf88 |
 | T045 | Financial Ledger (spend + revenue, budgets, alerts) | Critical | T028, T029 | Frontend Engineer | ⚪ | Unified ledger view, budget config, alerts | — |
 | T046 | Analytics (agent, factory, system) | Medium | T030, T031 | Frontend Engineer | ⚪ | Charts, trends, export | — |
-| T047 | System Settings (security, autonomy, backup/restore) | Medium | T005 | Frontend Engineer | ⚪ | All settings configurable, backup works | — |
+| T047 | System Settings (security, autonomy, backup/restore) | Medium | T005 | Frontend Engineer | 🟢 | All settings configurable, backup works | f68e0db |
 
 ---
 
@@ -217,6 +217,7 @@
 || 303208b | T041 | Department Management UI — rooms, objects, capability grants |
 || d0f7667 | T043 | Approvals Queue — pending cards, history, grant management |
 || a62cf88 | T044 | Notifications Center — system + channel notifications, dismissible |
+|| f68e0db | T047 | System Settings — security, autonomy, backup/restore |
 
 ---
 
@@ -232,12 +233,12 @@
 | 6: Factories & Workflows | 6 | 3 | 0 | 3 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
 | 8: Memory & Deliverables | 5 | 5 | 0 | 0 | 0 |
-| 9: Full UI | 11 | 7 | 0 | 4 | 0 |
+| 9: Full UI | 11 | 8 | 0 | 3 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **28** | **0** | **50** | **2** |
+| **TOTAL** | **79** | **29** | **0** | **49** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T047 (System Settings) — Phase 9 continues; one task at a time. T045/T046 blocked.
+*Updated after each task completion.* Next: T054 (Phase 10) — Phase 9 UI tasks done as far as unblocked work goes; T042/T045/T046 blocked.

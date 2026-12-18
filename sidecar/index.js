@@ -777,11 +777,76 @@ async function handleRequest(req, res) {
      return;
     }
 
+     // Memory API: GET /api/memory/search — cross-agent search within a scope
+     // Query: ?agentId=&q=&scope=&kind=&minTrust=&limit=
+     if (path === '/api/memory/search' && req.method === 'GET') {
+     const agentId = url.searchParams.get('agentId') || undefined;
+     const q = url.searchParams.get('q') || undefined;
+     const scope = url.searchParams.get('scope') || undefined;
+     const kind = url.searchParams.get('kind') || undefined;
+     const minTrust = url.searchParams.get('minTrust');
+     const limit = url.searchParams.get('limit');
+     try {
+      const results = await memCore.search({
+      query: q,
+      scope,
+      kind,
+      minTrust: minTrust !== undefined ? Number(minTrust) : 0,
+      limit: limit !== undefined ? Number(limit) : 50
+      }, { agentId });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ memories: results, count: results.length }));
+      return;
+     } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: e.message }));
+      return;
+     }
+     }
+
+     // Memory API: POST /api/memory/write — write a scope-enforced record
+     if (path === '/api/memory/write' && req.method === 'POST') {
+     const body = JSON.parse(await readBody(req) || '{}');
+     const { agentId, ...record } = body;
+     try {
+      const written = await memCore.write(record, { agentId: agentId || undefined });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ memory: written }));
+      return;
+     } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: e.message }));
+      return;
+     }
+     }
+
+     // Memory API: GET /api/memory/:id — read a record (scope-enforced)
+     const memGetMatch = path.match(/^\/api\/memory\/(.*?)$/);
+     if (memGetMatch && req.method === 'GET') {
+     const memoryId = memGetMatch[1];
+     const agentId = url.searchParams.get('agentId') || undefined;
+     try {
+      const record = await memCore.read(memoryId, { agentId });
+      if (!record) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Memory not found' }));
+      return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ memory: record }));
+      return;
+     } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: e.message }));
+      return;
+     }
+     }
+
      // 404
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Not found' }));
-   
-    } catch (e) {
+     res.writeHead(404, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Not found' }));
+  
+     } catch (e) {
     console.error('[NEBULA STATION] Request error:', e);
     res.writeHead(500, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: e.message }));

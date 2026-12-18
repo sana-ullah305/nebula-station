@@ -30,7 +30,9 @@ export const MEMORY_KINDS = {
  * @property {string} kind - Memory kind
  * @property {string} title
  * @property {string} body
- * @property {string} scope - 'global'|'project'|'stream'
+ * @property {string} scope - 'org'|'department'|'project'|'stream' ('global' accepted as alias for 'org')
+ * @property {string} [departmentId] - Department id, required when scope === 'department'
+ * @property {string} [projectId] - Project/factory id, required when scope === 'project'
  * @property {string} [sourceRunId]
  * @property {string} origin - 'commander'|'api'|'channel'|'nightshift'|'schedule'
  * @property {number} createdAt
@@ -52,10 +54,13 @@ export const MEMORY_KINDS = {
  * @returns {object}
  */
 export function createMemCore(options) {
-  const { workspaceRoot, bus } = options;
+  const { workspaceRoot, bus, agentId, agentRoster = [], factoryStore } = options;
   const emit = bus?.emitValidated?.bind(bus) || (() => {});
   const notebookPath = resolve(join(workspaceRoot, 'notebook.json'));
-  
+
+  const deptByAgent = new Map(agentRoster.map(a => [a.id, a.departmentId]));
+  const knownAgentIds = new Set(agentRoster.map(a => a.id));
+
   let records = new Map(); // id -> MemoryRecord
   
   /**
@@ -102,11 +107,132 @@ export function createMemCore(options) {
   }
   
   /**
+   * Resolve the effective agent id for a call (explicit ctx > instance agentId).
+   * Undefined = system mode: no scope enforcement.
+   * @param {string} [ctxAgentId]
+   * @returns {string|undefined}
+   */
+  function effectiveAgentId(ctxAgentId) {
+    return ctxAgentId || agentId;
+  }
+
+  /**
+   * Department of the effective agent (undefined when no agent context).
+   * @param {string} id
+   * @returns {string|undefined}
+   */
+  function agentDept(id) {
+    return id ? deptByAgent.get(id) : undefined;
+  }
+
+  /**
+   * Project/factory ids the agent is linked to (via factory store assignments).
+   * @param {string} id
+   * @returns {string[]}
+   */
+  function linkedProjectIds(id) {
+    if (!id || !factoryStore) return [];
+    try {
+      return (factoryStore.list({ agentId: id }) || []).map(f => f.id);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Scope write enforcement.
+   * @param {object} record
+   * @param {string} id - effective agent id
+   * @returns {{ ok: boolean, error?: string }}
+   */
+  function scopeCheckWrite(record, id) {
+    const scope = record.scope || 'org';
+    const dept = record.departmentId;
+    const project = record.projectId;
+
+    // System mode (no agent context): no enforcement.
+    if (!id) return { ok: true };
+
+    const isMember = knownAgentIds.has(id);
+
+    switch (scope) {
+      case 'org':
+      case 'global':
+        return { ok: true };
+      case 'department': {
+        if (!dept) return { ok: false, error: 'departmentId is required for department scope' };
+        if (!isMember) return { ok: false, error: 'agent not found in roster' };
+        if (dept !== agentDept(id)) return { ok: false, error: 'cannot write to another department' };
+        return { ok: true };
+      }
+      case 'project': {
+        if (!project) return { ok: false, error: 'projectId is required for project scope' };
+        if (!isMember) return { ok: false, error: 'agent not found in roster' };
+        if (!linkedProjectIds(id).includes(project)) return { ok: false, error: 'agent not linked to project' };
+        return { ok: true };
+      }
+      case 'stream':
+        return { ok: true };
+      default:
+        return { ok: false, error: `unknown scope "${scope}"` };
+    }
+  }
+
+  /**
+   * Scope read enforcement. True if the agent may read the record.
+   * @param {object} record
+   * @param {string} id - effective agent id
+   * @returns {boolean}
+   */
+  function scopeCheckRead(record, id) {
+    const scope = record.scope || 'org';
+    if (!id) return true; // system mode: no enforcement
+    const dept = record.departmentId;
+    const project = record.projectId;
+    const isMember = knownAgentIds.has(id);
+
+    switch (scope) {
+      case 'org':
+      case 'global':
+        return true;
+      case 'department':
+        return isMember && dept === agentDept(id);
+      case 'project':
+        return isMember && linkedProjectIds(id).includes(project);
+      case 'stream':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /**
    * Create a new memory record
    * @param {Omit<MemoryRecord, 'id'|'createdAt'|'useCount'|'trust'|'pinned'|'confirmation'|'distrust'|'history'>} record
+   * @param {object} [opts]
+   * @param {string} [opts.agentId] - calling agent (overrides instance agentId)
    * @returns {Promise<MemoryRecord>}
    */
-  async function write(record) {
+  async function write(record, { agentId: ctxAgentId } = {}) {
+    const id = effectiveAgentId(ctxAgentId);
+
+    // System mode (no agent context): write without scope enforcement.
+    if (id) {
+      // Auto-fill department from agent context for department-scoped writes
+      if (record.scope === 'department' && !record.departmentId) {
+        const dept = agentDept(id);
+        if (!dept) {
+          throw new Error('memory scope violation: agent has no department');
+        }
+        record = { ...record, departmentId: dept };
+      }
+
+      const check = scopeCheckWrite(record, id);
+      if (!check.ok) {
+        throw new Error(`memory scope violation: ${check.error}`);
+      }
+    }
+
     const now = Date.now();
     const newRecord = {
       ...record,
@@ -130,15 +256,18 @@ export function createMemCore(options) {
   /**
    * Read a memory record
    * @param {string} id
-   * @returns {Promise<MemoryRecord|null>}
+   * @param {object} [opts]
+   * @param {string} [opts.agentId] - calling agent (overrides instance agentId)
+   * @returns {Promise<MemoryRecord|null>} null when not found or not in scope
    */
-  async function read(id) {
+  async function read(id, { agentId: ctxAgentId } = {}) {
     const record = records.get(id);
-    if (record) {
-      record.useCount++;
-      await save();
-    }
-    return record || null;
+    if (!record) return null;
+    const caller = effectiveAgentId(ctxAgentId);
+    if (!scopeCheckRead(record, caller)) return null;
+    record.useCount++;
+    await save();
+    return record;
   }
   
   /**
@@ -147,9 +276,11 @@ export function createMemCore(options) {
    * @param {Partial<MemoryRecord>} updates
    * @returns {Promise<MemoryRecord|null>}
    */
-  async function update(id, updates) {
+  async function update(id, updates, { agentId: ctxAgentId } = {}) {
     const record = records.get(id);
     if (!record) return null;
+    const caller = effectiveAgentId(ctxAgentId);
+    if (!scopeCheckRead(record, caller)) return null;
     
     const now = Date.now();
     let trustChanged = false;
@@ -201,9 +332,10 @@ export function createMemCore(options) {
    * @param {number} [options.limit=50]
    * @returns {Promise<MemoryRecord[]>}
    */
-  async function search(options = {}) {
+  async function search(options = {}, { agentId: ctxAgentId } = {}) {
     const { query, kind, scope, minTrust = 0, limit = 50 } = options;
-    let results = Array.from(records.values());
+    const caller = effectiveAgentId(ctxAgentId);
+    let results = Array.from(records.values()).filter(r => scopeCheckRead(r, caller));
     
     if (kind) results = results.filter(r => r.kind === kind);
     if (scope) results = results.filter(r => r.scope === scope);
@@ -267,11 +399,14 @@ export function createMemCore(options) {
   }
   
   /**
-   * List all records
+   * List all records the calling agent may read.
+   * @param {object} [opts]
+   * @param {string} [opts.agentId] - calling agent (overrides instance agentId)
    * @returns {MemoryRecord[]}
    */
-  function list() {
-    return Array.from(records.values());
+  function list({ agentId: ctxAgentId } = {}) {
+    const caller = effectiveAgentId(ctxAgentId);
+    return Array.from(records.values()).filter(r => scopeCheckRead(r, caller));
   }
   
   /**
@@ -279,7 +414,11 @@ export function createMemCore(options) {
    * @param {string} id
    * @returns {Promise<boolean>}
    */
-  async function deleteRecord(id) {
+  async function deleteRecord(id, { agentId: ctxAgentId } = {}) {
+    const record = records.get(id);
+    if (!record) return false;
+    const caller = effectiveAgentId(ctxAgentId);
+    if (!scopeCheckRead(record, caller)) return false;
     const deleted = records.delete(id);
     if (deleted) await save();
     return deleted;

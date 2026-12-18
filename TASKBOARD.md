@@ -114,8 +114,8 @@
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
 | T037 | Agent Management (create, configure, inspect) | High | T010 | Frontend Engineer | 🟢 | Full CRUD for agents, validation | 7ba699b |
 | T038 | Agent Profiles (personality, model, tools, budget, memory) | High | T010, T014 | Frontend Engineer | 🟢 | All agent config editable in UI | d1176cf |
-| T039 | Conversations (per-agent, per-task, delegation threads) | High | T005 | Frontend Engineer | ⚪ | Real-time chat view, delegation visible | — |
-| T040 | Task Management (queue, history, drill-down) | High | T005 | Frontend Engineer | ⚪ | Task list, filter, detail view with transcript | — |
+| T039 | Conversations (per-agent, per-task, delegation threads) | High | T005 | Frontend Engineer | 🟢 | Real-time chat view, delegation visible | 137ad9a |
+| T040 | Task Management (queue, history, drill-down) | High | T005 | Frontend Engineer | 🟢 | Task list, filter, detail view with transcript | 9cf40f5 |
 | T041 | Department Management (rooms, objects, capabilities) | Medium | T011 | Frontend Engineer | ⚪ | Edit station map, place objects, grants update | — |
 | T042 | Integrations UI (providers, MCP, channels, connectors) | High | T012, T017-T019 | Frontend Engineer | ⚪ | All integrations configurable in UI | — |
 | T043 | Approvals Queue (pending, history, policies) | High | T005 | Frontend Engineer | ⚪ | Real-time approval cards, grant management | — |
@@ -212,6 +212,8 @@
 | 0e97ae9 | T036 | Deliverable versioning + approval workflow (version history, approve/reject, audit trail) |
 | 7ba699b | T037 | Agent Management UI with full CRUD and validation |
 | d1176cf | T038 | Agent Profiles UI — full agent configuration panel |
+| 137ad9a | T039 | Conversations UI — per-agent, per-task, delegation threads |
+| 9cf40f5 | T040 | Task Management UI — queue, history, drill-down with transcript |
 
 ---
 
@@ -227,12 +229,12 @@
 | 6: Factories & Workflows | 6 | 3 | 0 | 3 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
 | 8: Memory & Deliverables | 5 | 5 | 0 | 0 | 0 |
-| 9: Full UI | 11 | 2 | 0 | 9 | 0 |
+| 9: Full UI | 11 | 4 | 0 | 7 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **24** | **0** | **54** | **2** |
+| **TOTAL** | **79** | **25** | **0** | **53** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T039 (Conversations) — Phase 9 continues; one task at a time.
+*Updated after each task completion.* Next: T041 (Department Management) — Phase 9 continues; one task at a time.

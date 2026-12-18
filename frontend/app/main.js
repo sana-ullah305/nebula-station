@@ -43,6 +43,7 @@ import { DepartmentManager } from './departments.js';
 import { ApprovalQueue } from './approvals.js';
 import { NotificationsCenter } from './notifications.js';
 import { SettingsManager } from './settings.js';
+import { CommandCenter } from './command-center.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -105,6 +106,11 @@ async function main() {
 
   // 4k. System Settings panel (security, autonomy, backup/restore).
   const settings = new SettingsManager({});
+
+  // 4l. Command Center dashboard (home view) — unified view aggregating live
+  // sidecar state: agents, costs, revenue, tasks, health. Opens by default as
+  // the home view; the topbar button toggles it.
+  const commandCenter = new CommandCenter({});
 
   // Reflect provider changes in the topbar status briefly.
   bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
@@ -206,6 +212,16 @@ async function main() {
    bus.on('restore.completed', () => { ui.notify('restore completed'); });
   }
 
+  // Topbar nav: open/close the Command Center dashboard (home view).
+  const navCommandCenter = document.getElementById('nav-command-center');
+  if (navCommandCenter) {
+   navCommandCenter.addEventListener('click', () => { commandCenter.toggle(); });
+   bus.on('command-center.refreshed', () => {
+     // keep the topbar status in sync with the board's health
+   });
+   bus.on('command-center.error', (e) => { ui.notify(`command center: ${e.detail.error || 'error'}`); });
+  }
+
  // 5. Agents (animation driven by runtime events).
   const agents = new Agents({ bus, world, model, ui });
   agents.assignDesks();
@@ -234,7 +250,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks, departments, approvals, notifications, settings };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks, departments, approvals, notifications, settings, commandCenter };
 
   // 9. Start render loop.
   world.start();

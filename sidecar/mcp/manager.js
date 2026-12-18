@@ -21,10 +21,13 @@ import { createUBus, UBUS_EVENTS } from '../ubus.js';
 /**
  * Create MCP manager
  * @param {UBus} [bus]
+ * @param {object} [options]
+ * @param {Function} [options.onTools] - (serverId, tools) => void, fired when a server's tools are discovered
  * @returns {object}
  */
-export function createMCPManager(bus) {
+export function createMCPManager(bus, options = {}) {
   const emit = bus?.emitValidated?.bind(bus) || (() => {});
+  const { onTools } = options;
   const servers = new Map(); // id -> { config, client, tools }
   const reconnectTimers = new Map();
   
@@ -71,6 +74,13 @@ export function createMCPManager(bus) {
       // List tools
       server.tools = await server.client.listTools();
       server.connected = true;
+      
+      // Notify registry so discovered MCP tools can be registered
+      try {
+        if (onTools) await onTools(id, server.tools);
+      } catch (e) {
+        emit(UBUS_EVENTS['system.error'], { stage: 'mcp.onTools', serverId: id, error: e.message });
+      }
       
       emit(UBUS_EVENTS['mcp.connect'], { serverId: id, tools: server.tools.length });
       

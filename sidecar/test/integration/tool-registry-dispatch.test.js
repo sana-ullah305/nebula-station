@@ -46,6 +46,7 @@ describe('Tool Registry + Dispatch + Consent Gate Integration', () => {
     assert.ok(families.includes('voice'));
     assert.ok(families.includes('connectors'));
     assert.ok(families.includes('deliverable'));
+    assert.ok(families.includes('mcp'));
   });
 
   it('should dispatch tool calls through registry', async () => {

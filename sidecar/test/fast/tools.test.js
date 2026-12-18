@@ -98,12 +98,137 @@ describe('Tool Registry', () => {
     const families = freshRegistry.families;
     assert.ok(families.includes('fs'));
     assert.ok(families.includes('web'));
+    assert.ok(families.includes('browser'));
     assert.ok(families.includes('notebook'));
     assert.ok(families.includes('code'));
     assert.ok(families.includes('todo'));
-    
-    // Check tool count
+    assert.ok(families.includes('computer'));
+    assert.ok(families.includes('desktop'));
+    assert.ok(families.includes('recall'));
+    assert.ok(families.includes('skills'));
+    assert.ok(families.includes('image'));
+    assert.ok(families.includes('voice'));
+    assert.ok(families.includes('connectors'));
+    assert.ok(families.includes('deliverable'));
+    assert.ok(families.includes('mcp'), 'MCP family must be registered');
+
+    // Check tool count: 14 families + mcp control tools + tool.search
     const allTools = freshRegistry.list();
-    assert.ok(allTools.length >= 30); // At least 14 families worth
+    assert.ok(allTools.length >= 34);
+  });
+
+  it('should enforce consent gate before executing a tool', async () => {
+    let executed = false;
+    registry.register({
+      name: 'consent.spy',
+      description: 'Consent spy',
+      inputSchema: { type: 'object', properties: {} },
+      requiresConsent: true,
+      execute: async () => { executed = true; return 'ran'; }
+    });
+
+    const result = await registry.dispatch(
+      { id: 'call-consent', name: 'consent.spy', arguments: {} },
+      { emit: () => {}, consent: async () => false, canUse: () => true }
+    );
+
+    assert.strictEqual(executed, false, 'execute must not run when consent is denied');
+    assert.strictEqual(result.isError, true);
+    assert.ok(result.result.error.includes('Consent denied'));
+  });
+
+  it('should execute when consent is granted', async () => {
+    let executed = false;
+    registry.register({
+      name: 'consent.allow',
+      description: 'Consent allow spy',
+      inputSchema: { type: 'object', properties: {} },
+      requiresConsent: true,
+      execute: async () => { executed = true; return 'ran'; }
+    });
+
+    const result = await registry.dispatch(
+      { id: 'call-allow', name: 'consent.allow', arguments: {} },
+      { emit: () => {}, consent: async () => true, canUse: () => true }
+    );
+
+    assert.strictEqual(executed, true);
+    assert.strictEqual(result.isError, false);
+    assert.strictEqual(result.result, 'ran');
+  });
+
+  it('should enforce capability gate before executing a tool', async () => {
+    let executed = false;
+    registry.register({
+      name: 'cap.spy',
+      description: 'Capability spy',
+      inputSchema: { type: 'object', properties: {} },
+      capability: 'cabinet',
+      scope: 'write',
+      execute: async () => { executed = true; return 'ran'; }
+    });
+
+    const result = await registry.dispatch(
+      { id: 'call-cap', name: 'cap.spy', arguments: {} },
+      { emit: () => {}, consent: async () => true, canUse: () => false }
+    );
+
+    assert.strictEqual(executed, false, 'execute must not run when capability is denied');
+    assert.strictEqual(result.isError, true);
+    assert.ok(result.result.error.includes('Capability denied'));
+  });
+
+  it('should dispatch mcp.list_servers through the mcp family', async () => {
+    const mcp = {
+      listServers: () => [{ id: 'srv-1', name: 'test-server', transport: 'stdio', connected: true, toolCount: 0 }]
+    };
+    const mcpRegistry = makeRegistry();
+    await registerBuiltinFamilies(mcpRegistry, { mcp });
+
+    const result = await mcpRegistry.dispatch(
+      { id: 'call-mcp', name: 'mcp.list_servers', arguments: {} },
+      { emit: () => {}, consent: async () => true, canUse: () => true }
+    );
+
+    assert.strictEqual(result.isError, false);
+    const servers = JSON.parse(result.result);
+    assert.ok(Array.isArray(servers));
+    assert.strictEqual(servers[0].id, 'srv-1');
+  });
+
+  it('should route mcp.call through the MCP manager', async () => {
+    const calls = [];
+    const mcp = {
+      listServers: () => [],
+      callTool: async (serverId, toolName, args) => {
+        calls.push({ serverId, toolName, args });
+        return { result: `ok:${toolName}` };
+      }
+    };
+    const mcpRegistry = makeRegistry();
+    await registerBuiltinFamilies(mcpRegistry, { mcp });
+
+    const result = await mcpRegistry.dispatch(
+      { id: 'call-mcp-call', name: 'mcp.call', arguments: { serverId: 'srv-1', toolName: 'get_time', args: { tz: 'UTC' } } },
+      { emit: () => {}, consent: async () => true, canUse: () => true }
+    );
+
+    assert.strictEqual(result.isError, false);
+    assert.deepStrictEqual(calls, [{ serverId: 'srv-1', toolName: 'get_time', args: { tz: 'UTC' } }]);
+    assert.ok(String(result.result).includes('get_time'));
+  });
+
+  it('should deny mcp.call when consent is denied', async () => {
+    const mcp = { listServers: () => [], callTool: async () => { throw new Error('must not execute'); } };
+    const mcpRegistry = makeRegistry();
+    await registerBuiltinFamilies(mcpRegistry, { mcp });
+
+    const result = await mcpRegistry.dispatch(
+      { id: 'call-mcp-deny', name: 'mcp.call', arguments: { serverId: 'srv-1', toolName: 'get_time' } },
+      { emit: () => {}, consent: async () => false, canUse: () => true }
+    );
+
+    assert.strictEqual(result.isError, true);
+    assert.ok(result.result.error.includes('Consent denied'));
   });
 });

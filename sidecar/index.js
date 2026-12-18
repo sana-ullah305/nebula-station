@@ -14,6 +14,8 @@ import { selectProvider, selectProviderWithFallback, logUsageReceipt } from './p
 import { DEFAULT_FALLBACK_CHAINS } from './providers/fallback-chain.js';
 import { getCostSummary } from './providers/usage-receipts.js';
 import { makeRegistry, registerBuiltinFamilies } from './tools/registry.js';
+import { registerMCPTools } from './tools/builtin/mcp.js';
+import { createMCPManager } from './mcp/manager.js';
 import { createConsentBroker, createStandingGrantManager } from './permissions.js';
 import { createWorkspaceLease } from './workspace-lease.js';
 import { checkOperation, isHardlinePath, POSTURES } from './workspace-safety.js';
@@ -34,6 +36,7 @@ const bus = createUBus();
 let agentRoster = [];
 let providerInstances = new Map();
 let toolRegistry = null;
+let mcpManager = null;
 let consentBroker = null;
 let standingGrants = null;
 let workspaceLease = null;
@@ -191,8 +194,22 @@ async function initialize() {
   toolRegistry = makeRegistry({
     clamp: { perResultPercent: 0.15, perTurnPercent: 0.30, perResultFloor: 8000, perTurnFloor: 16000 }
   });
+
+  // Initialize MCP manager; discovered tools are registered into the registry
+  // as mcp.<server>.<tool> entries whenever a server connects.
+  mcpManager = createMCPManager(bus, {
+    onTools: (serverId) => {
+      try {
+        registerMCPTools(toolRegistry, mcpManager);
+      } catch {
+        // Registration of discovered MCP tools must not break server connect
+      }
+    }
+  });
   await registerBuiltinFamilies(toolRegistry, {
-    // Tool implementations will be wired here
+    mcp: mcpManager
+    // Other family implementations (fs, web, code, ...) are wired here as
+    // their backing services are adopted; missing deps fall back to stubs.
   });
   
   // Initialize consent broker
@@ -301,6 +318,7 @@ function buildCapCtx(agent, station) {
     beforeToolExecute: async (toolCall, ctx) => {
       // Pre-tool hook for logging, checkpoints, etc.
     },
+    mcp: mcpManager,
     workspace: {
       path: workspaceLease.getWorkspacePath(agent.id),
       read: async (p) => fs.readFile(p, 'utf8'),

@@ -63,7 +63,7 @@
 
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
-| T016 | Adopt 14 tool families + MCP manager | High | T008 | Runtime Engineer | ⚪ | All tools register, dispatch, consent gate works | — |
+| T016 | Adopt 14 tool families + MCP manager | High | T008 | Runtime Engineer | 🟢 | All tools register, dispatch, consent gate works | bc58997 |
 | T017 | Build Etsy API connector (OAuth 2.1, listing CRUD, order sync) | Critical | T016 | Business Logic Engineer | ⚪ | Live API calls work, connector grant respected | — |
 | T018 | Build Printify API connector (product creation, publishing, shipping) | Critical | T016 | Business Logic Engineer | ⚪ | Live API calls work, connector grant respected | — |
 | T019 | Build Email channel (SMTP/IMAP or provider API, send/receive, classification) | Critical | T016 | Business Logic Engineer | ⚪ | Email send/receive works, appears in channel hub | — |
@@ -201,6 +201,7 @@
 | b58a63a | T013 | Build Provider Management UI (add/edit/test providers, model catalog) |
 | 774ce89 | T014 | Add provider health checks + cost tracking UI |
 || fcb19a3 | T015 | Implement model selection per-agent + per-task |
+| bc58997 | T016 | Adopt 14 tool families + MCP manager |
 
 ---
 
@@ -212,7 +213,7 @@
 | 2: Core Runtime | 4 | 4 | 0 | 0 | 0 |
 | 3: Branding & Agents | 3 | 3 | 0 | 0 | 0 |
 | 4: Model Gateway | 4 | 4 | 0 | 0 | 0 |
-| 5: Tools & Connectors | 5 | 0 | 0 | 5 | 0 |
+| 5: Tools & Connectors | 5 | 1 | 0 | 4 | 0 |
 | 6: Factories & Workflows | 6 | 0 | 0 | 6 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
 | 8: Memory & Deliverables | 5 | 0 | 0 | 5 | 0 |
@@ -220,8 +221,8 @@
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **13** | **0** | **64** | **2** |
+| **TOTAL** | **79** | **14** | **0** | **63** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T016 (Tool Registry + MCP manager).*
+*Updated after each task completion.* Next: T017 (Etsy connector).*

@@ -55,7 +55,7 @@
 | T012 | Adopt provider factory + 7 adapters (OpenRouter, Anthropic, OpenAI-compat, Gemini, Codex, Claude CLI, Ollama) | High | T008 | Runtime Engineer | 🟢 | All providers selectable, streaming works, fallback chain functional | 153a61b |
 | T013 | Build Provider Management UI (add/edit/test providers, model catalog) | High | T012 | Frontend Engineer | 🟢 | UI shows providers, models, health, allows config | b58a63a |
 | T014 | Add provider health checks + cost tracking UI | Medium | T013 | Runtime Engineer | 🟢 | Health status visible, cost per model tracked | 774ce89 |
-| T015 | Implement model selection per-agent + per-task | High | T012 | Runtime Engineer | 🟢 | Agent config + task override both work | 5b21adb |
+| T015 | Implement model selection per-agent + per-task | High | T012 | Runtime Engineer | 🟢 | Agent config + task override both work | fcb19a3 |
 
 ---
 
@@ -200,7 +200,7 @@
 | 153a61b | T012 | Adopt provider factory + 7 adapters with streaming and fallback chain |
 | b58a63a | T013 | Build Provider Management UI (add/edit/test providers, model catalog) |
 | 774ce89 | T014 | Add provider health checks + cost tracking UI |
-|| 5b21adb | T015 | Implement model selection per-agent + per-task |
+|| fcb19a3 | T015 | Implement model selection per-agent + per-task |
 
 ---
 

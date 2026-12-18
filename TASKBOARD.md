@@ -100,7 +100,7 @@
 
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
-| T032 | Adopt Cortex memcore + transcript store | High | T005 | Runtime Engineer | ⚪ | Memory write/read, trust math, provenance work | — |
+| T032 | Adopt Cortex memcore + transcript store | High | T005 | Runtime Engineer | 🟢 | Memory write/read, trust math, provenance work | e4ba9d6 |
 | T033 | Add department/org/project memory scopes | Medium | T032 | Runtime Engineer | ⚪ | Memory scoped correctly, cross-agent search works | — |
 | T034 | Build Memory Explorer UI | Medium | T032 | Frontend Engineer | ⚪ | Browse, search, filter memories by agent/scope | — |
 | T035 | Enhance OUTBOX with business deliverable types | Medium | T005 | Frontend Engineer | ⚪ | Listing, proposal, code, design deliverables visible | — |
@@ -205,6 +205,7 @@
 | 45892a1 | T021 | Implement Factory domain model + persistence |
 | 42b5a39 | T024 | Build Content Factory workflow (7 stages) |
 | c58be3a | T025 | Build Software Factory workflow (8 stages) |
+| e4ba9d6 | T032 | Adopt Cortex memcore + transcript store |
 
 ---
 
@@ -219,13 +220,13 @@
 | 5: Tools & Connectors | 5 | 1 | 0 | 4 | 0 |
 | 6: Factories & Workflows | 6 | 3 | 0 | 3 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
-| 8: Memory & Deliverables | 5 | 0 | 0 | 5 | 0 |
+| 8: Memory & Deliverables | 5 | 1 | 0 | 4 | 0 |
 | 9: Full UI | 11 | 0 | 0 | 11 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **17** | **0** | **60** | **2** |
+| **TOTAL** | **79** | **18** | **0** | **60** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T022 (E-Commerce Factory workflow).*
+*Updated after each task completion.* Next: T033 (department/org/project memory scopes).*

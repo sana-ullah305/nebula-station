@@ -216,4 +216,37 @@ describe('Agent Loop', () => {
     const toolMsg = result.messages.find(m => m.role === 'tool');
     assert.ok(toolMsg.is_error);
   });
+
+  it('passes the configured model to provider stream options', async () => {
+    let seenModelId;
+    const provider = {
+      async *stream(messages, tools, options) {
+        seenModelId = options.modelId;
+        yield { type: 'text', text: 'Hello!' };
+        yield { type: 'usage', usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } };
+      }
+    };
+
+    const registry = createMockRegistry({});
+    const messages = [{ role: 'user', content: 'Hi' }];
+
+    await runAgentLoop({
+      messages,
+      provider,
+      emit: () => {},
+      tools: registry,
+      limits: { maxTurns: 5 },
+      signal: AbortSignal.none,
+      clock: () => Date.now(),
+      cost: { calculate: () => 0 },
+      dispatch: registry.dispatch.bind(registry),
+      capCtx: { canUse: () => true, consent: async () => true },
+      agentId: 'test-agent',
+      runId: 'test-run-model',
+      model: 'anthropic/claude-3-opus',
+      trigger: 'test'
+    });
+
+    assert.strictEqual(seenModelId, 'anthropic/claude-3-opus');
+  });
 });

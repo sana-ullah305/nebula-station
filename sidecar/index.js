@@ -10,7 +10,8 @@ import { fileURLToPath } from 'url';
 import { randomUUID } from 'crypto';
 
 import { createUBus, UBUS_EVENTS } from './ubus.js';
-import { selectProvider, logUsageReceipt } from './providers/factory.js';
+import { selectProvider, selectProviderWithFallback, logUsageReceipt } from './providers/factory.js';
+import { DEFAULT_FALLBACK_CHAINS } from './providers/fallback-chain.js';
 import { getCostSummary } from './providers/usage-receipts.js';
 import { makeRegistry, registerBuiltinFamilies } from './tools/registry.js';
 import { createConsentBroker, createStandingGrantManager } from './permissions.js';
@@ -56,6 +57,41 @@ function maskKey(key) {
   if (!key) return '';
   if (key.length <= 8) return '••••••••';
   return `${key.slice(0, 4)}…${key.slice(-4)}`;
+}
+
+// System-wide defaults used when neither a task override nor an agent
+// config specifies a provider or model.
+const DEFAULT_PROVIDER = 'openrouter';
+const DEFAULT_MODEL = 'anthropic/claude-3.5-sonnet';
+
+/**
+ * Resolve the provider + model for a single run.
+ * Resolution order: task override > agent config (roster) > default.
+ * @param {object} agent - Agent record from the roster (may have .model)
+ * @param {object} [taskOverride] - Per-task { provider, modelId, reasoningEffort }
+ * @returns {{ provider: string, modelId: string, reasoningEffort: string|null }}
+ */
+function resolveRunModel(agent, taskOverride) {
+  const agentModel = agent?.model || {};
+  return {
+    provider: taskOverride?.provider ?? agentModel?.provider ?? DEFAULT_PROVIDER,
+    modelId: taskOverride?.modelId ?? agentModel?.modelId ?? DEFAULT_MODEL,
+    reasoningEffort: taskOverride?.reasoningEffort ?? agentModel?.reasoningEffort ?? null
+  };
+}
+
+/**
+ * Look up stored provider credentials (API key, base URL) by provider name.
+ * Provider configs are managed via the Provider Management UI (providers.json).
+ * @param {string} providerName
+ * @returns {object|null}
+ */
+function findProviderConfig(providerName) {
+  if (!providerName) return null;
+  for (const cfg of providerConfigs.values()) {
+    if (cfg.provider === providerName) return cfg;
+  }
+  return null;
 }
 
 function listProviders() {
@@ -217,22 +253,36 @@ function getAgent(agentId) {
   return agentRoster.find(a => a.id === agentId);
 }
 
-// Create provider for agent
-async function getProvider(agent) {
-  const cacheKey = `${agent.provider}:${agent.key}:${agent.baseUrl}`;
+// Create (or reuse) the provider for an agent run using the resolved model.
+// Provider selection is wired through selectProvider/selectProviderWithFallback
+// with the resolved provider+model per run; fallbacks use their own stored
+// credentials from the provider config store.
+async function getProvider(agent, runModel) {
+  const model = runModel || resolveRunModel(agent);
+  const providerCfg = findProviderConfig(model.provider);
+  const key = providerCfg?.key || '';
+  const baseUrl = providerCfg?.baseUrl || '';
+  const cacheKey = `${model.provider}:${key}:${baseUrl}:${model.modelId}:${model.reasoningEffort || ''}`;
+
   if (providerInstances.has(cacheKey)) {
     return providerInstances.get(cacheKey);
   }
-  
-  const provider = await selectProvider({
-    provider: agent.provider,
-    key: agent.key,
-    baseUrl: agent.baseUrl,
-    modelId: agent.model,
-    reasoningEffort: agent.reasoningEffort,
-    bus
+
+  const fallbackChain = (DEFAULT_FALLBACK_CHAINS[model.provider] || []).map(name => {
+    const cfg = findProviderConfig(name);
+    return { provider: name, key: cfg?.key || '', baseUrl: cfg?.baseUrl || '', modelId: cfg?.modelId || '' };
   });
-  
+
+  const provider = await selectProviderWithFallback({
+    provider: model.provider,
+    key,
+    baseUrl,
+    modelId: model.modelId,
+    reasoningEffort: model.reasoningEffort,
+    bus,
+    fallbackChain
+  });
+
   providerInstances.set(cacheKey, provider);
   return provider;
 }
@@ -315,7 +365,7 @@ async function handleRequest(req, res) {
     if (path === '/api/run' && req.method === 'POST') {
       let body = '';
       for await (const chunk of req) body += chunk;
-      const { agentId, messages, trigger, station } = JSON.parse(body);
+      const { agentId, messages, trigger, station, model: taskModel } = JSON.parse(body || '{}');
       
       const agent = getAgent(agentId);
       if (!agent) {
@@ -323,8 +373,18 @@ async function handleRequest(req, res) {
         res.end(JSON.stringify({ error: 'Agent not found' }));
         return;
       }
-      
+
+      // Task override: { provider, modelId, reasoningEffort } for this run only
+      if (taskModel !== undefined && (!taskModel || typeof taskModel !== 'object' || Array.isArray(taskModel))) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'model override must be an object' }));
+        return;
+      }
+
       const runId = randomUUID();
+
+      // Resolve model for this run: task override > agent config > default
+      const runModel = resolveRunModel(agent, taskModel);
       
       // Acquire concurrency
       const concurrency = await concurrencyGate.acquire(agentId);
@@ -333,8 +393,8 @@ async function handleRequest(req, res) {
       const hasMutatingTools = messages.some(m => m.role === 'assistant' && m.tool_calls?.length);
       const lease = await workspaceLease.acquire(agentId, hasMutatingTools);
       
-      // Get provider
-      const provider = await getProvider(agent);
+      // Get provider for the resolved model
+      const provider = await getProvider(agent, runModel);
       
       // Build capability context
       const capCtx = buildCapCtx(agent, station || { rooms: [], agentPositions: {} });
@@ -355,7 +415,7 @@ async function handleRequest(req, res) {
           calculate: (usage, model) => {
             // Track usage receipts per model so the cost summary endpoint
             // can report per-model spend.
-            const receipt = logUsageReceipt(agent.provider, model, usage);
+            const receipt = logUsageReceipt(runModel.provider, model, usage);
             return receipt.costUsd;
           }
         },
@@ -363,7 +423,7 @@ async function handleRequest(req, res) {
         capCtx,
         agentId,
         runId,
-        model: agent.model,
+        model: runModel.modelId,
         trigger: trigger || 'manual'
       });
       
@@ -372,7 +432,7 @@ async function handleRequest(req, res) {
       lease.release();
       
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ runId, messages: result.messages, cost: result.cost, turns: result.turns }));
+      res.end(JSON.stringify({ runId, messages: result.messages, cost: result.cost, turns: result.turns, model: runModel }));
       return;
     }
     
@@ -562,9 +622,13 @@ async function start() {
   });
 }
 
-start().catch(e => {
-  console.error('[NEBULA STATION] Failed to start:', e);
-  process.exit(1);
-});
+// Only start the HTTP server when run directly (`node index.js`), so the
+// module can be imported in tests without opening a listening port.
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
+  start().catch(e => {
+    console.error('[NEBULA STATION] Failed to start:', e);
+    process.exit(1);
+  });
+}
 
-export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, concurrencyGate, runTable };
+export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, concurrencyGate, runTable, resolveRunModel, getProvider };

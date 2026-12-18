@@ -89,7 +89,7 @@ export async function runAgentLoop(options) {
       let hasToolCalls = false;
       
       try {
-        for await (const chunk of provider.stream(messages, toolDefs, { model })) {
+        for await (const chunk of provider.stream(messages, toolDefs, { modelId: model })) {
           if (signal?.aborted) break;
           
           if (chunk.type === 'text') {

@@ -15,7 +15,7 @@ describe('Provider Factory Integration', () => {
     bus = createUBus();
   });
 
-  it('should create OpenRouter provider', async () => {
+  it('should create OpenRouter provider with the configured modelId', async () => {
     const provider = await selectProvider({
       provider: 'openrouter',
       key: 'test-key',
@@ -24,6 +24,7 @@ describe('Provider Factory Integration', () => {
     });
     
     assert.ok(provider);
+    assert.strictEqual(provider.modelId, 'openrouter/auto');
     assert.ok(typeof provider.stream === 'function');
     assert.ok(typeof provider.healthCheck === 'function');
     assert.ok(typeof provider.getModels === 'function');

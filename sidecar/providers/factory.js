@@ -77,7 +77,7 @@ export function selectProvider(config) {
  */
 export function selectProviderWithFallback(config) {
   const { provider, fallbackChain: fbChain, ...rest } = config;
-  const primary = selectProvider(rest);
+  const primary = selectProvider({ ...rest, provider });
   
   if (!fbChain || fbChain.length === 0) {
     return primary;

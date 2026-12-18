@@ -33,6 +33,7 @@ import { createCronDriver } from './cron.js';
 import { createDeliverableStore } from './deliverables/index.js';
 import { runAgentLoop } from './loop.js';
 import { createWorkflowEngine } from './workflow.js';
+import { createMetricsStore } from './metrics-store.js';
 import { CONTENT_FACTORY_WORKFLOW } from './workflows/content-factory.js';
 import { SOFTWARE_FACTORY_WORKFLOW } from './workflows/software-factory.js';
 
@@ -71,6 +72,7 @@ let conversations = new Map();   // id -> conversation
 let conversationSeq = 0;
 const CONVERSATIONS_PATH = join(WORKSPACES_ROOT, 'conversations.json');
 let workflowEngine = null;
+let metricsStore = null;
 
 // Provider management state (configured providers + health/models cache)
 let providerConfigs = new Map();
@@ -341,29 +343,54 @@ async function dispatchRun(agentId, task) {
   const capCtx = buildCapCtx(agent, { rooms: [], agentPositions: {} });
   const runId = randomUUID();
   const streamId = `autonomy-${agentId}-${runId}`;
-  await runAgentLoop({
-    messages: [{ role: 'user', content: String(task) }],
-    provider,
-    emit: bus.emitValidated.bind(bus),
-    tools: toolRegistry,
-    limits: { maxTurns: 10, maxTokens: 20000, maxCost: 2.00 },
-    signal: AbortSignal.none,
-    cost: {
-      calculate: (usage, model) => {
-        const receipt = logUsageReceipt(runModel.provider, model, usage);
-        return receipt.costUsd;
-      }
-    },
-    dispatch: toolRegistry.dispatch.bind(toolRegistry),
-    capCtx,
-    agentId,
-    runId,
-    model: runModel.modelId,
-    trigger: 'autonomy',
-    mem: memCore,
-    transcript: transcriptStore,
-    streamId
-  });
+  const startedAt = Date.now();
+  let runStatus = 'completed';
+  let runResult;
+  try {
+    runResult = await runAgentLoop({
+      messages: [{ role: 'user', content: String(task) }],
+      provider,
+      emit: bus.emitValidated.bind(bus),
+      tools: toolRegistry,
+      limits: { maxTurns: 10, maxTokens: 20000, maxCost: 2.00 },
+      signal: AbortSignal.none,
+      cost: {
+        calculate: (usage, model) => {
+          const receipt = logUsageReceipt(runModel.provider, model, usage);
+          return receipt.costUsd;
+        }
+      },
+      dispatch: toolRegistry.dispatch.bind(toolRegistry),
+      capCtx,
+      agentId,
+      runId,
+      model: runModel.modelId,
+      trigger: 'autonomy',
+      mem: memCore,
+      transcript: transcriptStore,
+      streamId
+    });
+  } catch (e) {
+    runStatus = 'failed';
+    throw e;
+  } finally {
+    if (metricsStore) {
+      await metricsStore.recordRun({
+        id: runId,
+        agentId,
+        runId,
+        kind: 'loop',
+        status: runStatus,
+        cost: runResult ? runResult.cost : 0,
+        turns: runResult ? runResult.turns : 0,
+        tokens: runResult ? runResult.totalTokens : 0,
+        startedAt,
+        completedAt: Date.now(),
+        model: runModel.modelId,
+        trigger: 'autonomy'
+      }).catch(() => {}); // metrics persistence must not fail a run
+    }
+  }
 }
 
 async function initialize() {
@@ -388,6 +415,11 @@ async function initialize() {
   // Initialize transcript store (per-workstream transcripts, incl. task streams)
   transcriptStore = createTranscriptStore({ transcriptsRoot: join(WORKSPACES_ROOT, 'transcripts'), bus });
 
+  // Initialize metrics store (persisted agent-run KPI records) before the
+  // workflow engine so stage runs can be attributed to agents.
+  metricsStore = createMetricsStore({ workspacesRoot: WORKSPACES_ROOT });
+  await metricsStore.load();
+
   // Initialize workflow engine and register the Content Factory workflow
   workflowEngine = createWorkflowEngine({
     bus,
@@ -398,6 +430,7 @@ async function initialize() {
     resolveRunModel,
     getAgent,
     transcript: transcriptStore,
+    metricsStore,
     limits: { maxTurns: 25, maxTokens: 50000, maxCost: 5.00 }
   });
   workflowEngine.registerWorkflow(CONTENT_FACTORY_WORKFLOW);
@@ -802,40 +835,66 @@ async function handleRequest(req, res) {
       // Create transcript stream
       const streamId = `${agentId}-${runId}`;
       
-      // Run agent loop
-      const result = await runAgentLoop({
-        messages: messages || [],
-        provider,
-        emit: bus.emitValidated.bind(bus),
-        tools: toolRegistry,
-        limits: { maxTurns: 50, maxTokens: 100000, maxCost: 10 },
-        signal: AbortSignal.none,
-        clock: () => Date.now(),
-        cost: {
-          calculate: (usage, model) => {
-            // Track usage receipts per model so the cost summary endpoint
-            // can report per-model spend.
-            const receipt = logUsageReceipt(runModel.provider, model, usage);
-            return receipt.costUsd;
-          }
-        },
-        dispatch: toolRegistry.dispatch.bind(toolRegistry),
-        capCtx,
-        agentId,
-        runId,
-        model: runModel.modelId,
-        trigger: trigger || 'manual',
-        mem: memCore,
-        transcript: transcriptStore,
-        streamId
-      });
-      
+      // Run agent loop — cost is accumulated from real usage receipts via
+      // logUsageReceipt (wired in the cost option above).
+      const startedAt = Date.now();
+      let runStatus = 'completed';
+      let runResult;
+      try {
+        runResult = await runAgentLoop({
+          messages: messages || [],
+          provider,
+          emit: bus.emitValidated.bind(bus),
+          tools: toolRegistry,
+          limits: { maxTurns: 50, maxTokens: 100000, maxCost: 10 },
+          signal: AbortSignal.none,
+          clock: () => Date.now(),
+          cost: {
+            calculate: (usage, model) => {
+              // Track usage receipts per model so the cost summary endpoint
+              // can report per-model spend.
+              const receipt = logUsageReceipt(runModel.provider, model, usage);
+              return receipt.costUsd;
+            }
+          },
+          dispatch: toolRegistry.dispatch.bind(toolRegistry),
+          capCtx,
+          agentId,
+          runId,
+          model: runModel.modelId,
+          trigger: trigger || 'manual',
+          mem: memCore,
+          transcript: transcriptStore,
+          streamId
+        });
+      } catch (e) {
+        runStatus = 'failed';
+        throw e;
+      } finally {
+        if (metricsStore) {
+          await metricsStore.recordRun({
+            id: runId,
+            agentId,
+            runId,
+            kind: 'loop',
+            status: runStatus,
+            cost: runResult ? runResult.cost : 0,
+            turns: runResult ? runResult.turns : 0,
+            tokens: runResult ? runResult.totalTokens : 0,
+            startedAt,
+            completedAt: Date.now(),
+            model: runModel.modelId,
+            trigger: trigger || 'manual'
+          }).catch(() => {}); // metrics persistence must not fail a run
+        }
+      }
+
       // Release resources
       concurrency.release();
       lease.release();
       
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ runId, messages: result.messages, cost: result.cost, turns: result.turns, model: runModel }));
+      res.end(JSON.stringify({ runId, messages: runResult.messages, cost: runResult.cost, turns: runResult.turns, model: runModel }));
       return;
     }
 
@@ -1032,7 +1091,67 @@ async function handleRequest(req, res) {
         return;
       }
     }
-    
+
+    // Metrics API:
+    //   GET /api/metrics                — system-wide KPI totals
+    //   GET /api/metrics/agents         — every roster agent with its KPIs
+    //   GET /api/metrics/agents/:id     — single agent KPI detail
+    const metricsMatch = path.match(/^\/api\/metrics(?:\/(.*))?$/);
+    if (metricsMatch) {
+      const tail = metricsMatch[1];
+      const parts = tail ? tail.split('/') : [];
+      const id = parts[0];
+      const sub = parts[1];
+
+      // GET /api/metrics — system-wide totals
+      if (req.method === 'GET' && !id) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ metrics: metricsStore ? metricsStore.computeSystemKPIs() : { totalTasks: 0 } }));
+        return;
+      }
+
+      // GET /api/metrics/agents — list all agents with KPIs
+      if (req.method === 'GET' && id === 'agents' && !sub) {
+        const agentsWithKPIs = agentRoster.map((agent) => ({
+          agent: {
+            id: agent.id,
+            name: agent.name,
+            specialty: agent.specialty,
+            departmentId: agent.departmentId
+          },
+          kpis: metricsStore ? metricsStore.computeAgentKPIs(agent.id) : {
+            totalTasks: 0, tasksCompleted: 0, tasksFailed: 0, tasksSkipped: 0,
+            totalCost: 0, avgCostPerTask: 0, successRate: 0, failureRate: 0,
+            totalTurns: 0, avgTurnsPerTask: 0, lastRunAt: null
+          }
+        }));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ agents: agentsWithKPIs }));
+        return;
+      }
+
+      // GET /api/metrics/agents/:id — single agent KPI detail
+      if (req.method === 'GET' && id === 'agents' && sub && !parts[2]) {
+        const agentId = sub;
+        const agent = getAgent(agentId);
+        if (!agent) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Agent not found' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          agent: { id: agent.id, name: agent.name, specialty: agent.specialty, departmentId: agent.departmentId },
+          kpis: metricsStore ? metricsStore.computeAgentKPIs(agentId) : {
+            totalTasks: 0, tasksCompleted: 0, tasksFailed: 0, tasksSkipped: 0,
+            totalCost: 0, avgCostPerTask: 0, successRate: 0, failureRate: 0,
+            totalTurns: 0, avgTurnsPerTask: 0, lastRunAt: null
+          }
+        }));
+        return;
+      }
+    }
+
     // GET /api/providers/cost — per-model spend summary from tracked usage receipts
     if (path === '/api/providers/cost' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });

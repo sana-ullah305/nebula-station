@@ -77,6 +77,7 @@ import { randomUUID as cryptoRandomUUID } from 'crypto';
  * @param {Function} options.buildCapCtx - (agent, station) => capCtx
  * @param {Function} options.resolveRunModel - (agent, override) => {provider, modelId, reasoningEffort}
  * @param {Function} options.getAgent - (agentId) => agent record
+ * @param {object} [options.metricsStore] - metrics store for persisting stage KPI records
  * @param {object} [options.limits] - default limits {maxTurns, maxTokens, maxCost}
  * @returns {object}
  */
@@ -89,6 +90,7 @@ export function createWorkflowEngine({
   resolveRunModel,
   getAgent,
   transcript,
+  metricsStore,
   limits = {}
 }) {
   const emit = bus?.emitValidated?.bind(bus) || (() => {});
@@ -282,6 +284,28 @@ export function createWorkflowEngine({
       agentId: agent.id, status, timestamp: completedAt, turns, cost: totalCost,
       ...(error ? { error } : {})
     });
+
+    // Persist a per-agent KPI run record from real stage run data
+    // (cost comes from logUsageReceipt totals accumulated in runAgentLoop).
+    if (metricsStore) {
+      await metricsStore.recordRun({
+        id: stageRunId,
+        agentId: agent.id,
+        runId,
+        kind: 'stage',
+        status,
+        cost: totalCost,
+        turns,
+        tokens: 0,
+        startedAt,
+        completedAt,
+        model: runModel.modelId,
+        trigger: `workflow:${workflowId}:stage:${stage.id}`,
+        factoryId,
+        workflowId,
+        stageId: stage.id
+      }).catch(() => {}); // metrics persistence must not fail a stage
+    }
 
     return stageResult;
   }

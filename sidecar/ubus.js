@@ -100,7 +100,11 @@ export const UBUS_EVENTS = {
   
   // System events
   'system.error': 'system.error',
-  'system.shutdown': 'system.shutdown'
+  'system.shutdown': 'system.shutdown',
+
+  // Notification events
+  'notification.created': 'notification.created',
+  'notification.dismissed': 'notification.dismissed'
 };
 
 /**

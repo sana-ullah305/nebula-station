@@ -41,6 +41,7 @@ import { ConversationManager } from './conversations.js';
 import { TaskManager } from './tasks.js';
 import { DepartmentManager } from './departments.js';
 import { ApprovalQueue } from './approvals.js';
+import { NotificationsCenter } from './notifications.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -97,6 +98,9 @@ async function main() {
 
   // 4i. Approvals Queue panel (pending consent cards, history, grant policies).
   const approvals = new ApprovalQueue({});
+
+  // 4j. Notifications Center panel (system + channel notifications, dismissible).
+  const notifications = new NotificationsCenter({});
 
   // Reflect provider changes in the topbar status briefly.
   bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
@@ -173,6 +177,20 @@ async function main() {
    bus.on('grant.updated', (e) => { ui.notify(`grant ${e.detail.action}: ${e.detail.capability}:${e.detail.scope}`); });
    }
 
+   // Topbar nav: open/close the Notifications Center panel.
+   const navNotifications = document.getElementById('nav-notifications');
+   if (navNotifications) {
+   navNotifications.addEventListener('click', () => { notifications.toggle(); });
+   bus.on('notification.created', (e) => {
+    const n = e.detail?.notification;
+    if (n) ui.notify(`notification: ${n.title}`);
+   });
+   bus.on('notification.dismissed', (e) => {
+    const n = e.detail?.notification;
+    if (n) ui.notify(`dismissed: ${n.title}`);
+   });
+   }
+
   // 5. Agents (animation driven by runtime events).
   const agents = new Agents({ bus, world, model, ui });
   agents.assignDesks();
@@ -201,7 +219,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks, departments, approvals };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks, departments, approvals, notifications };
 
   // 9. Start render loop.
   world.start();

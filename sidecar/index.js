@@ -18,6 +18,7 @@ import { registerMCPTools } from './tools/builtin/mcp.js';
 import { createMCPManager } from './mcp/manager.js';
 import { createConsentBroker, createStandingGrantManager } from './permissions.js';
 import { createApprovalsStore } from './approvals.js';
+import { createNotificationsStore, NOTIFICATION_TYPE } from './notifications.js';
 import { createWorkspaceLease } from './workspace-lease.js';
 import { checkOperation, isHardlinePath, POSTURES } from './workspace-safety.js';
 import { createTranscriptStore, ROW_KINDS } from './transcriptstore.js';
@@ -47,6 +48,7 @@ let mcpManager = null;
 let consentBroker = null;
 let standingGrants = null;
 let approvals = null;
+let notifications = null;
 let workspaceLease = null;
 let transcriptStore = null;
 let memCore = null;
@@ -295,6 +297,32 @@ async function initialize() {
   // Created before the consent broker so consent decisions produce real records.
   approvals = createApprovalsStore({ workspacesRoot: WORKSPACES_ROOT, bus });
   await approvals.load();
+
+  // Initialize notifications store (persistent queue of system + channel notifications).
+  notifications = createNotificationsStore({ workspacesRoot: WORKSPACES_ROOT, bus });
+  await notifications.load();
+
+  // Wire real-time bus events to notifications so the frontend (via SSE) can
+  // surface them in the Notifications Center panel. Every notification represents
+  // real system/channel state; nothing is simulated.
+  bus.on('approval.pending', (event) => {
+   const a = event?.payload?.approval || {};
+   notifications.create({
+    type: NOTIFICATION_TYPE.APPROVAL,
+    title: 'Approval pending',
+    body: `${a.capability || '(unknown)'}:${a.scope || '(unknown)'}`,
+    sourceId: a.id || null
+   }).catch(() => {}); // best effort; persistence failures must not break the bus
+  });
+
+  bus.on('system.error', (event) => {
+   notifications.create({
+    type: NOTIFICATION_TYPE.SYSTEM,
+    title: 'System error',
+    body: event?.payload?.error || 'An error occurred',
+    sourceId: null
+   }).catch(() => {});
+  });
 
   // Initialize consent broker
   consentBroker = createConsentBroker({
@@ -1407,22 +1435,57 @@ async function handleRequest(req, res) {
 
      // POST /api/grants/revoke — revoke a standing capability grant
      if (sub === 'revoke' && req.method === 'POST') {
-      const writeDecision = await consentBroker.check('compute:approval', 'write', { agentId: undefined });
-      if (!writeDecision.granted) {
-       res.writeHead(403, { 'Content-Type': 'application/json' });
-       res.end(JSON.stringify({ error: 'Consent denied', reason: writeDecision.reason, tier: writeDecision.tier }));
-       return;
-      }
-      let body = '';
-      for await (const chunk of req) body += chunk;
-      const payload = JSON.parse(body || '{}');
-      await standingGrants.revoke(payload.capability, payload.scope);
-      bus.emitValidated(UBUS_EVENTS['grant.updated'], { action: 'revoke', capability: payload.capability, scope: payload.scope });
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ revoked: true }));
-      return;
+     const writeDecision = await consentBroker.check('compute:approval', 'write', { agentId: undefined });
+     if (!writeDecision.granted) {
+     res.writeHead(403, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Consent denied', reason: writeDecision.reason, tier: writeDecision.tier }));
+     return;
      }
-    }
+     let body = '';
+     for await (const chunk of req) body += chunk;
+     const payload = JSON.parse(body || '{}');
+     await standingGrants.revoke(payload.capability, payload.scope);
+     bus.emitValidated(UBUS_EVENTS['grant.updated'], { action: 'revoke', capability: payload.capability, scope: payload.scope });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ revoked: true }));
+     return;
+     }
+     }
+
+     // Notifications API: GET /api/notifications (?unread=&type=&limit=)
+     // POST /api/notifications/:id/dismiss
+     const ntfMatch = path.match(/^\/api\/notifications(?:\/(.*))?$/);
+     if (ntfMatch) {
+     const tail = ntfMatch[1];
+     const id = tail ? tail.split('/')[0] : undefined;
+     const sub = tail ? tail.split('/')[1] : undefined;
+
+     // GET /api/notifications — list (?unread=&type=&limit=)
+     if (req.method === 'GET' && !id) {
+     const filters = {};
+     if (url.searchParams.get('unread') !== null) filters.unread = url.searchParams.get('unread') === 'true';
+     if (url.searchParams.get('type')) filters.type = url.searchParams.get('type');
+     if (url.searchParams.get('limit')) filters.limit = url.searchParams.get('limit');
+     const list = notifications.list(filters);
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ notifications: list, count: list.length, unread: notifications.unreadCount() }));
+     return;
+     }
+
+     // POST /api/notifications/:id/dismiss — dismiss a notification
+     if (id && req.method === 'POST' && sub === 'dismiss') {
+     const dismissed = await notifications.dismiss(id);
+     if (!dismissed) {
+     res.writeHead(404, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Notification not found' }));
+     return;
+     }
+     bus.emitValidated(UBUS_EVENTS['notification.dismissed'], { notification: dismissed });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ notification: dismissed }));
+     return;
+     }
+     }
 
     // Workflow API: GET /api/workflows — list registered workflows
     if (path === '/api/workflows' && req.method === 'GET') {
@@ -1833,4 +1896,4 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
   });
 }
 
-export { bus, toolRegistry, consentBroker, standingGrants, approvals, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, handleRequest, loadAgentRoster, conversations, conversationSeq };
+export { bus, toolRegistry, consentBroker, standingGrants, approvals, notifications, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, handleRequest, loadAgentRoster, conversations, conversationSeq };

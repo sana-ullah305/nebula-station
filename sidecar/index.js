@@ -39,6 +39,108 @@ let transcriptStore = null;
 let concurrencyGate = null;
 let runTable = null;
 
+// Provider management state (configured providers + health/models cache)
+let providerConfigs = new Map();
+let providerSeq = 0;
+const PROVIDERS_PATH = join(WORKSPACES_ROOT, 'providers.json');
+
+// Normalize provider getModels() output into a flat array of { id, display_name }.
+function normalizeModels(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object' && Array.isArray(raw.data)) return raw.data;
+  return [];
+}
+
+function maskKey(key) {
+  if (!key) return '';
+  if (key.length <= 8) return '••••••••';
+  return `${key.slice(0, 4)}…${key.slice(-4)}`;
+}
+
+function listProviders() {
+  const providers = [];
+  for (const [id, cfg] of providerConfigs) {
+    providers.push({
+      id,
+      provider: cfg.provider,
+      keyMasked: maskKey(cfg.key),
+      baseUrl: cfg.baseUrl || '',
+      modelId: cfg.modelId || '',
+      reasoningEffort: cfg.reasoningEffort || null,
+      health: !!cfg.health,
+      healthCheckedAt: cfg.healthCheckedAt || null,
+      models: cfg.models || [],
+      modelsCount: (cfg.models || []).length,
+      modelsFetchedAt: cfg.modelsFetchedAt || null,
+      createdAt: cfg.createdAt,
+      updatedAt: cfg.updatedAt
+    });
+  }
+  return providers;
+}
+
+async function loadProviders() {
+  try {
+    const data = await atomicRead(PROVIDERS_PATH, { providers: [] });
+    providerSeq = 0;
+    for (const cfg of data.providers || []) {
+      cfg.id = cfg.id || `prov_${++providerSeq}`;
+      if (cfg.id.match(/prov_(\d+)/)) {
+        const n = Number(cfg.id.match(/prov_(\d+)/)[1]);
+        if (n > providerSeq) providerSeq = n;
+      }
+      providerConfigs.set(cfg.id, cfg);
+    }
+  } catch {
+    providerConfigs = new Map();
+  }
+}
+
+async function saveProviders() {
+  await atomicWrite(PROVIDERS_PATH, { providers: Array.from(providerConfigs.values()) });
+}
+
+// Instantiate a provider from stored config and run its health check.
+async function healthCheckProvider(cfg) {
+  const start = Date.now();
+  try {
+    const provider = await selectProvider({
+      provider: cfg.provider,
+      key: cfg.key,
+      baseUrl: cfg.baseUrl,
+      modelId: cfg.modelId,
+      reasoningEffort: cfg.reasoningEffort,
+      bus
+    });
+    const ok = await provider.healthCheck();
+    return { ok: !!ok, latencyMs: Date.now() - start };
+  } catch (e) {
+    return { ok: false, latencyMs: Date.now() - start, error: e.message };
+  }
+}
+
+// Fetch (and catalog-cache) models for a stored provider config.
+async function fetchProviderModels(cfg) {
+  try {
+    const provider = await selectProvider({
+      provider: cfg.provider,
+      key: cfg.key,
+      baseUrl: cfg.baseUrl,
+      modelId: cfg.modelId,
+      reasoningEffort: cfg.reasoningEffort,
+      bus
+    });
+    const raw = await provider.getModels();
+    const models = normalizeModels(raw).map(m => ({
+      id: m.id || m.name || 'unknown',
+      display_name: m.display_name || m.name || m.id || 'unknown'
+    }));
+    return { models, error: null };
+  } catch (e) {
+    return { models: [], error: e.message };
+  }
+}
+
 // Initialize all subsystems
 async function initialize() {
   // Ensure workspaces directory
@@ -81,7 +183,11 @@ async function initialize() {
   concurrencyGate = createConcurrencyGate({ globalMax: 10, perAgentMax: 2, bus });
   runTable = createRunTable(bus);
   
+  // Load persisted provider configs
+  await loadProviders();
+  
   console.log('[NEBULA STATION] Sidecar initialized');
+  console.log(`[NEBULA STATION] Providers configured: ${providerConfigs.size}`);
   console.log(`[NEBULA STATION] Workspaces: ${WORKSPACES_ROOT}`);
   console.log(`[NEBULA STATION] Agents loaded: ${agentRoster.length}`);
 }
@@ -279,16 +385,143 @@ async function handleRequest(req, res) {
       return;
     }
     
+    // Provider management API: GET/POST /api/providers, GET/PUT/DELETE /api/providers/:id,
+    // GET /api/providers/:id/models, POST /api/providers/:id/test
+    const providerMatch = path.match(/^\/api\/providers(?:\/(.*))?$/);
+    if (providerMatch) {
+     const tail = providerMatch[1];
+     const id = tail ? tail.split('/')[0] : undefined;
+     const sub = tail ? tail.split('/')[1] : undefined;
+
+     // GET /api/providers — list configured providers (with cached health + models)
+     if (req.method === 'GET' && !id) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ providers: listProviders() }));
+      return;
+     }
+
+     // POST /api/providers — create a new provider config
+     if (req.method === 'POST' && !id) {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const cfg = JSON.parse(body || '{}');
+      if (!cfg.provider) {
+       res.writeHead(400, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'provider is required' }));
+       return;
+      }
+      const newId = `prov_${++providerSeq}`;
+      const entry = {
+       id: newId,
+       provider: cfg.provider,
+       key: cfg.key || '',
+       baseUrl: cfg.baseUrl || '',
+       modelId: cfg.modelId || '',
+       reasoningEffort: cfg.reasoningEffort || null,
+       createdAt: Date.now(),
+       updatedAt: Date.now()
+      };
+      providerConfigs.set(newId, entry);
+      await saveProviders();
+      bus.emitValidated(UBUS_EVENTS['provider.fallback'], { provider: cfg.provider, id: newId, action: 'created' });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ provider: { id: newId, provider: cfg.provider, keyMasked: maskKey(cfg.key || ''), baseUrl: entry.baseUrl, modelId: entry.modelId } }));
+      return;
+     }
+
+     // GET /api/providers/:id/models — fetch + catalog-cache models for a provider
+     if (req.method === 'GET' && id && sub === 'models') {
+      const cfg = providerConfigs.get(id);
+      if (!cfg) {
+       res.writeHead(404, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Provider not found' }));
+       return;
+      }
+      const result = await fetchProviderModels(cfg);
+      cfg.models = result.models;
+      cfg.modelsFetchedAt = Date.now();
+      cfg.modelsError = result.error;
+      providerConfigs.set(id, cfg);
+      await saveProviders();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ models: result.models, error: result.error }));
+      return;
+     }
+
+     // POST /api/providers/:id/test — run healthCheck against the provider
+     if (req.method === 'POST' && id && sub === 'test') {
+      const cfg = providerConfigs.get(id);
+      if (!cfg) {
+       res.writeHead(404, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Provider not found' }));
+       return;
+      }
+      const result = await healthCheckProvider(cfg);
+      cfg.health = result.ok;
+      cfg.healthCheckedAt = Date.now();
+      cfg.healthError = result.error;
+      providerConfigs.set(id, cfg);
+      await saveProviders();
+      bus.emitValidated(UBUS_EVENTS['provider.fallback'], { provider: cfg.provider, id, action: result.ok ? 'healthy' : 'unhealthy' });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result));
+      return;
+     }
+
+     // PUT /api/providers/:id — update a provider config
+     if (req.method === 'PUT' && id) {
+      const cfg = providerConfigs.get(id);
+      if (!cfg) {
+       res.writeHead(404, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Provider not found' }));
+       return;
+      }
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const patch = JSON.parse(body || '{}');
+      const updated = {
+       ...cfg,
+       provider: patch.provider !== undefined ? patch.provider : cfg.provider,
+       key: patch.key !== undefined ? patch.key : cfg.key,
+       baseUrl: patch.baseUrl !== undefined ? patch.baseUrl : cfg.baseUrl,
+       modelId: patch.modelId !== undefined ? patch.modelId : cfg.modelId,
+       reasoningEffort: patch.reasoningEffort !== undefined ? patch.reasoningEffort : cfg.reasoningEffort,
+       updatedAt: Date.now()
+      };
+      providerConfigs.set(id, updated);
+      await saveProviders();
+      bus.emitValidated(UBUS_EVENTS['provider.fallback'], { provider: updated.provider, id, action: 'updated' });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ provider: { id, provider: updated.provider, keyMasked: maskKey(updated.key), baseUrl: updated.baseUrl, modelId: updated.modelId } }));
+      return;
+     }
+
+     // DELETE /api/providers/:id — remove a provider config
+     if (req.method === 'DELETE' && id) {
+      if (!providerConfigs.has(id)) {
+       res.writeHead(404, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Provider not found' }));
+       return;
+      }
+      providerConfigs.delete(id);
+      await saveProviders();
+      bus.emitValidated(UBUS_EVENTS['provider.fallback'], { provider: '', id, action: 'deleted' });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+     }
+    }
+
     // 404
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Not found' }));
-    
-  } catch (e) {
+   
+    } catch (e) {
     console.error('[NEBULA STATION] Request error:', e);
     res.writeHead(500, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: e.message }));
-  }
-}
+    }
+   }
 
 // Start server
 async function start() {

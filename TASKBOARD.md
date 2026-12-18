@@ -53,7 +53,7 @@
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
 | T012 | Adopt provider factory + 7 adapters (OpenRouter, Anthropic, OpenAI-compat, Gemini, Codex, Claude CLI, Ollama) | High | T008 | Runtime Engineer | 🟢 | All providers selectable, streaming works, fallback chain functional | 153a61b |
-| T013 | Build Provider Management UI (add/edit/test providers, model catalog) | High | T012 | Frontend Engineer | ⚪ | UI shows providers, models, health, allows config | — |
+| T013 | Build Provider Management UI (add/edit/test providers, model catalog) | High | T012 | Frontend Engineer | 🟢 | UI shows providers, models, health, allows config | b58a63a |
 | T014 | Add provider health checks + cost tracking UI | Medium | T013 | Runtime Engineer | ⚪ | Health status visible, cost per model tracked | — |
 | T015 | Implement model selection per-agent + per-task | High | T012 | Runtime Engineer | ⚪ | Agent config + task override both work | — |
 
@@ -198,6 +198,7 @@
 | (next) | T002 | Add StarNet as subtree |
 | (next) | T004 | Branch protection config (GitHub UI) |
 | 153a61b | T012 | Adopt provider factory + 7 adapters with streaming and fallback chain |
+| b58a63a | T013 | Build Provider Management UI (add/edit/test providers, model catalog) |
 
 ---
 
@@ -208,7 +209,7 @@
 | 1: Foundation | 4 | 2 | 0 | 2 | 0 |
 | 2: Core Runtime | 4 | 4 | 0 | 0 | 0 |
 | 3: Branding & Agents | 3 | 3 | 0 | 0 | 0 |
-| 4: Model Gateway | 4 | 1 | 0 | 3 | 0 |
+| 4: Model Gateway | 4 | 2 | 0 | 2 | 0 |
 | 5: Tools & Connectors | 5 | 0 | 0 | 5 | 0 |
 | 6: Factories & Workflows | 6 | 0 | 0 | 6 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
@@ -217,7 +218,7 @@
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **10** | **0** | **67** | **2** |
+| **TOTAL** | **79** | **11** | **0** | **66** | **2** |
 
 ---
 

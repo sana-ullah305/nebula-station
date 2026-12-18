@@ -33,6 +33,7 @@ import { createWorld } from './world.js';
 import { Agents } from './agents.js';
 import { Conveyors } from './conveyors.js';
 import { UI } from './ui.js';
+import { ProviderManager } from './providers.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -66,6 +67,12 @@ async function main() {
   ui.setSse(false);
   ui.setStatus('idle');
 
+  // 4b. Provider management panel (add/edit/test providers, model catalog, health).
+  const providers = new ProviderManager({});
+
+  // Reflect provider changes in the topbar status briefly.
+  bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
+
   // 5. Agents (animation driven by runtime events).
   const agents = new Agents({ bus, world, model, ui });
   agents.assignDesks();
@@ -94,7 +101,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers };
 
   // 9. Start render loop.
   world.start();

@@ -45,6 +45,7 @@ let consentBroker = null;
 let standingGrants = null;
 let workspaceLease = null;
 let transcriptStore = null;
+let memCore = null;
 let concurrencyGate = null;
 let runTable = null;
 let factoryStore = null;
@@ -257,6 +258,10 @@ async function initialize() {
   
   // Initialize transcript store
   transcriptStore = createTranscriptStore({ transcriptsRoot: join(WORKSPACES_ROOT, 'transcripts'), bus });
+  
+  // Initialize memory core (Cortex memcore)
+  memCore = createMemCore({ workspaceRoot: WORKSPACES_ROOT, bus });
+  await memCore.load();
   
   // Initialize concurrency
   concurrencyGate = createConcurrencyGate({ globalMax: 10, perAgentMax: 2, bus });
@@ -473,7 +478,10 @@ async function handleRequest(req, res) {
         agentId,
         runId,
         model: runModel.modelId,
-        trigger: trigger || 'manual'
+        trigger: trigger || 'manual',
+        mem: memCore,
+        transcript: transcriptStore,
+        streamId
       });
       
       // Release resources
@@ -811,4 +819,4 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
   });
 }
 
-export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine };
+export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine };

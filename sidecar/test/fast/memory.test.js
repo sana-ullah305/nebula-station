@@ -119,4 +119,76 @@ describe('Memory Core (Cortex M-mem.6)', () => {
     await mem.deleteRecord(record.id);
     assert.strictEqual(mem.list().length, 0);
   });
+
+  it('should track provenance fields on written records', async () => {
+    const now = Date.now();
+    const record = await mem.write({
+      kind: MEMORY_KINDS.DECISION,
+      title: 'Provenance Test',
+      body: 'A decision with full provenance',
+      scope: 'project',
+      origin: 'commander',
+      statedBy: 'agent-owner',
+      sourceRunId: 'cmdr-run-001'
+    });
+    
+    assert.strictEqual(record.statedBy, 'agent-owner');
+    assert.strictEqual(record.origin, 'commander');
+    assert.strictEqual(record.sourceRunId, 'cmdr-run-001');
+    assert.ok(record.createdAt > 0);
+    assert.ok(record.createdAt >= now - 1000); // Within 1 second of test start
+    assert.strictEqual(record.trust, 0.5); // Default neutral confidence
+    assert.strictEqual(record.kind, MEMORY_KINDS.DECISION);
+    assert.strictEqual(record.scope, 'project');
+  });
+
+  it('should filter records by scope (department/project groundwork)', async () => {
+    // Clear existing
+    const all = mem.list();
+    for (const r of all) await mem.deleteRecord(r.id);
+    
+    await mem.write({ kind: MEMORY_KINDS.FACT, title: 'Dept Fact', body: 'Department scope', scope: 'department', origin: 'commander', statedBy: 'agent-ultrod' });
+    await mem.write({ kind: MEMORY_KINDS.FACT, title: 'Project Fact', body: 'Project scope', scope: 'project', origin: 'api', statedBy: 'agent-nova' });
+    await mem.write({ kind: MEMORY_KINDS.FACT, title: 'Global Fact', body: 'Global scope', scope: 'global', origin: 'commander' });
+    
+    const deptResults = await mem.search({ scope: 'department' });
+    assert.strictEqual(deptResults.length, 1);
+    assert.strictEqual(deptResults[0].title, 'Dept Fact');
+    
+    const projectResults = await mem.search({ scope: 'project' });
+    assert.strictEqual(projectResults.length, 1);
+    assert.strictEqual(projectResults[0].title, 'Project Fact');
+    
+    const globalResults = await mem.search({ scope: 'global' });
+    assert.strictEqual(globalResults.length, 1);
+    assert.strictEqual(globalResults[0].title, 'Global Fact');
+  });
+
+  it('should track trust history with multiple feedback entries', async () => {
+    const record = await mem.write({
+      kind: MEMORY_KINDS.FACT,
+      title: 'Trust History',
+      body: 'Testing trust history',
+      scope: 'global',
+      origin: 'api'
+    });
+    
+    assert.strictEqual(record.history.length, 1);
+    assert.strictEqual(record.history[0].trust, 0.5);
+    assert.strictEqual(record.history[0].reason, 'created');
+    
+    const updated1 = await mem.feedback(record.id, 'First feedback', 0.5);
+    assert.strictEqual(updated1.history.length, 2);
+    assert.ok(updated1.trust > 0.5);
+    
+    const updated2 = await mem.feedback(record.id, 'Second feedback', -0.5);
+    assert.strictEqual(updated2.history.length, 3);
+    assert.ok(updated2.trust >= 0 && updated2.trust <= 1);
+    
+    // Verify history entries have timestamps and reasons
+    assert.ok(updated2.history[1].timestamp > 0);
+    assert.strictEqual(updated2.history[1].reason, 'First feedback');
+    assert.ok(updated2.history[2].timestamp > 0);
+    assert.strictEqual(updated2.history[2].reason, 'Second feedback');
+  });
 });

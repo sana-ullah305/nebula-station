@@ -23,6 +23,9 @@ import { validateSchema } from './utils/schema.js';
  * @param {string} options.runId
  * @param {string} options.model
  * @param {string} options.trigger - What triggered this run
+ * @param {object} [options.mem] - Memory core instance (Cortex memcore)
+ * @param {object} [options.transcript] - Transcript store instance
+ * @param {string} [options.streamId] - Transcript stream ID
  * @returns {Promise<{ messages: Array<object>, cost: object, turns: number }>}
  */
 export async function runAgentLoop(options) {
@@ -40,7 +43,10 @@ export async function runAgentLoop(options) {
     agentId,
     runId,
     model,
-    trigger
+    trigger,
+    mem,
+    transcript,
+    streamId
   } = options;
   
   const maxTurns = limits.maxTurns || 50;
@@ -53,6 +59,38 @@ export async function runAgentLoop(options) {
   
   // Emit run start
   emit(UBUS_EVENTS['agent.run.start'], { agentId, runId, model, trigger, timestamp: clock() });
+  
+  // Load memory core and inject relevant memories as context
+  if (mem) {
+    try {
+      await mem.load();
+      const memories = await mem.search({ limit: 10, minTrust: 0.3 });
+      if (memories.length > 0) {
+        const memContext = memories
+          .map(m => `- [${m.kind}] ${m.title}: ${m.body} (trust: ${m.trust.toFixed(2)})`)
+          .join('\n');
+        messages.push({
+          role: 'system',
+          content: `[Memory Context]\n${memContext}`
+        });
+      }
+    } catch (e) {
+      emit(UBUS_EVENTS['system.error'], { agentId, runId, turn: 0, error: e.message, stage: 'memory_load' });
+    }
+  }
+  
+  // Append run-start transcript row
+  if (transcript && streamId) {
+    try {
+      await transcript.append(streamId, {
+        kind: 'system',
+        content: { event: 'run.start', agentId, runId, model, trigger },
+        sourceRunId: runId
+      });
+    } catch (e) {
+      emit(UBUS_EVENTS['system.error'], { agentId, runId, turn: 0, error: e.message, stage: 'transcript_append' });
+    }
+  }
   
   try {
     while (turns < maxTurns) {
@@ -128,6 +166,20 @@ export async function runAgentLoop(options) {
       };
       messages.push(assistantMsg);
       
+      // Append assistant transcript row
+      if (transcript && streamId) {
+        try {
+          await transcript.append(streamId, {
+            kind: 'assistant',
+            content: { text: textContent, toolCalls: toolCalls.map(tc => ({ name: tc.name, id: tc.id })) },
+            turnId: `turn-${turns}`,
+            sourceRunId: runId
+          });
+        } catch (e) {
+          emit(UBUS_EVENTS['system.error'], { agentId, runId, turn: turns, error: e.message, stage: 'transcript_append_assistant' });
+        }
+      }
+      
       // STOP iff zero tool calls (defends vs misreported finish_reason)
       if (!hasToolCalls || toolCalls.length === 0) {
         emit(UBUS_EVENTS['agent.run.end'], { agentId, runId, reason: 'complete', turns, cost: totalCost });
@@ -164,6 +216,20 @@ export async function runAgentLoop(options) {
             is_error: result.isError
           });
           
+          // Append tool result transcript row
+          if (transcript && streamId) {
+            try {
+              await transcript.append(streamId, {
+                kind: 'tool',
+                content: { toolCall: toolCall.name, result: result.result, isError: result.isError },
+                turnId: `turn-${turns}`,
+                sourceRunId: runId
+              });
+            } catch (e) {
+              emit(UBUS_EVENTS['system.error'], { agentId, runId, turn: turns, error: e.message, stage: 'transcript_append_tool' });
+            }
+          }
+          
         } catch (e) {
           // Tool execution failed - still add tool_result (assertPaired)
           const errorResult = {
@@ -179,6 +245,20 @@ export async function runAgentLoop(options) {
             content: JSON.stringify({ error: e.message }),
             is_error: true
           });
+          
+          // Append error tool result transcript row
+          if (transcript && streamId) {
+            try {
+              await transcript.append(streamId, {
+                kind: 'tool',
+                content: { toolCall: toolCall.name, error: e.message, isError: true },
+                turnId: `turn-${turns}`,
+                sourceRunId: runId
+              });
+            } catch (te) {
+              emit(UBUS_EVENTS['system.error'], { agentId, runId, turn: turns, error: te.message, stage: 'transcript_append_tool_error' });
+            }
+          }
           
           emit(UBUS_EVENTS['system.error'], { agentId, runId, turn: turns, toolCall, error: e.message });
         }
@@ -202,6 +282,19 @@ export async function runAgentLoop(options) {
     
   } finally {
     // Cleanup
+  }
+  
+  // Append run-end transcript row
+  if (transcript && streamId) {
+    try {
+      await transcript.append(streamId, {
+        kind: 'system',
+        content: { event: 'run.end', agentId, runId, turns, totalCost, totalTokens },
+        sourceRunId: runId
+      });
+    } catch (e) {
+      emit(UBUS_EVENTS['system.error'], { agentId, runId, turn: turns, error: e.message, stage: 'transcript_append_run_end' });
+    }
   }
   
   return { messages, cost: totalCost, turns, totalTokens };

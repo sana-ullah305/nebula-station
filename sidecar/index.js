@@ -10,7 +10,8 @@ import { fileURLToPath } from 'url';
 import { randomUUID } from 'crypto';
 
 import { createUBus, UBUS_EVENTS } from './ubus.js';
-import { selectProvider } from './providers/factory.js';
+import { selectProvider, logUsageReceipt } from './providers/factory.js';
+import { getCostSummary } from './providers/usage-receipts.js';
 import { makeRegistry, registerBuiltinFamilies } from './tools/registry.js';
 import { createConsentBroker, createStandingGrantManager } from './permissions.js';
 import { createWorkspaceLease } from './workspace-lease.js';
@@ -68,6 +69,7 @@ function listProviders() {
       modelId: cfg.modelId || '',
       reasoningEffort: cfg.reasoningEffort || null,
       health: !!cfg.health,
+      latencyMs: cfg.latencyMs || null,
       healthCheckedAt: cfg.healthCheckedAt || null,
       models: cfg.models || [],
       modelsCount: (cfg.models || []).length,
@@ -349,7 +351,14 @@ async function handleRequest(req, res) {
         limits: { maxTurns: 50, maxTokens: 100000, maxCost: 10 },
         signal: AbortSignal.none,
         clock: () => Date.now(),
-        cost: { calculate: (usage, model) => 0 }, // Stub
+        cost: {
+          calculate: (usage, model) => {
+            // Track usage receipts per model so the cost summary endpoint
+            // can report per-model spend.
+            const receipt = logUsageReceipt(agent.provider, model, usage);
+            return receipt.costUsd;
+          }
+        },
         dispatch: toolRegistry.dispatch.bind(toolRegistry),
         capCtx,
         agentId,
@@ -385,8 +394,15 @@ async function handleRequest(req, res) {
       return;
     }
     
+    // GET /api/providers/cost — per-model spend summary from tracked usage receipts
+    if (path === '/api/providers/cost' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(getCostSummary()));
+      return;
+    }
+
     // Provider management API: GET/POST /api/providers, GET/PUT/DELETE /api/providers/:id,
-    // GET /api/providers/:id/models, POST /api/providers/:id/test
+    // GET /api/providers/:id/models, POST /api/providers/:id/test, GET /api/providers/cost
     const providerMatch = path.match(/^\/api\/providers(?:\/(.*))?$/);
     if (providerMatch) {
      const tail = providerMatch[1];
@@ -458,6 +474,7 @@ async function handleRequest(req, res) {
       }
       const result = await healthCheckProvider(cfg);
       cfg.health = result.ok;
+      cfg.latencyMs = result.latencyMs;
       cfg.healthCheckedAt = Date.now();
       cfg.healthError = result.error;
       providerConfigs.set(id, cfg);

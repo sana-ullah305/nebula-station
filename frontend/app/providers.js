@@ -53,6 +53,7 @@ export class ProviderManager {
     this.apiBase = apiBase;
     this.container = document.getElementById(containerId);
     this.providers = [];
+    this.costSummary = null;
     this._editingId = null;
 
     this.el = this._createPanel();
@@ -106,6 +107,11 @@ export class ProviderManager {
         </div>
       </form>
       <div id="providers-msg" class="msg"></div>
+      <div id="providers-cost" class="cost-card">
+        <div class="cost-title">Cost Tracking (per model)</div>
+        <div class="cost-total">Total: <span id="cost-total">$0.0000</span></div>
+        <div id="cost-list" class="cost-list"></div>
+      </div>
     `;
     return panel;
   }
@@ -151,6 +157,58 @@ export class ProviderManager {
       this.el.querySelector('#providers-empty').style.display = 'block';
       console.warn('[NEBULA STATION] ProviderManager: failed to list providers', e);
     }
+    await this.fetchCosts();
+  }
+
+  /* ---------------------------------------------------------------- cost tracking */
+
+  async fetchCosts() {
+    try {
+      const res = await fetch(`${this.apiBase}/api/providers/cost`);
+      if (!res.ok) throw new Error(`Cost summary failed (${res.status})`);
+      const data = await res.json();
+      this.costSummary = data || {};
+      this._renderCosts();
+      bus.emit('provider.cost.fetched', { summary: this.costSummary });
+    } catch (e) {
+      // Cost tracking is a best-effort overlay; sidecar may be older version.
+      console.warn('[NEBULA STATION] ProviderManager: failed to fetch cost summary', e);
+    }
+  }
+
+  _costForModel(modelId) {
+    if (!modelId) return null;
+    const byModel = (this.costSummary && this.costSummary.byModel) || {};
+    return byModel[modelId] !== undefined ? byModel[modelId] : null;
+  }
+
+  _renderCosts() {
+    const card = this.el.querySelector('#providers-cost');
+    const totalEl = this.el.querySelector('#cost-total');
+    const list = this.el.querySelector('#cost-list');
+    const summary = this.costSummary || {};
+    const byModel = summary.byModel || {};
+    const total = summary.totalCost || 0;
+    const entries = Object.entries(byModel).sort((a, b) => b[1] - a[1]);
+
+    totalEl.textContent = `$${total.toFixed(4)}`;
+    if (entries.length === 0) {
+      list.innerHTML = '<div class="cost-empty">No usage tracked yet.</div>';
+      card.style.display = 'none';
+    } else {
+      list.innerHTML = entries.map(([model, cost]) => `
+        <div class="cost-row">
+          <span class="cost-model">${this._escapeHtml(String(model))}</span>
+          <span class="cost-amount">$${Number(cost).toFixed(4)}</span>
+        </div>
+      `).join('');
+      card.style.display = 'block';
+    }
+  }
+
+  _escapeHtml(text) {
+    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+    return String(text).replace(/[&<>"']/g, (m) => map[m]);
   }
 
   async _create(provider) {
@@ -310,15 +368,21 @@ export class ProviderManager {
     }
     empty.style.display = 'none';
     list.innerHTML = this.providers.map(provider => this._rowHtml(provider)).join('');
+    this._renderCosts();
   }
 
   _rowHtml(p) {
     const healthy = !!p.health;
-    const dot = `<span class="dot ${healthy ? 'online' : ''}" title="${healthy ? 'healthy' : 'unchecked/unhealthy'}"></span>`;
+    const latency = p.healthCheckedAt ? ` (${p.latencyMs || 0}ms)` : '';
+    const dot = `<span class="dot ${healthy ? 'online' : ''}" title="${healthy ? 'healthy' : 'unchecked/unhealthy'}${latency}"></span>`;
     const healthLabel = healthy ? 'healthy' : p.healthCheckedAt ? 'unhealthy' : 'not tested';
     const modelsHtml = p.modelsCount
       ? `<span class="models">${p.modelsCount} model${p.modelsCount === 1 ? '' : 's'}</span>`
       : `<span class="models" style="opacity:.6">models not fetched</span>`;
+    const cost = this._costForModel(p.modelId);
+    const costHtml = cost !== null
+      ? `<span class="cost">$${Number(cost).toFixed(4)}</span>`
+      : `<span class="cost" style="opacity:.6">—</span>`;
     return `
       <div class="provider-row">
         <div class="provider-info">
@@ -327,9 +391,10 @@ export class ProviderManager {
           <div class="provider-url">${p.baseUrl || '—'}</div>
         </div>
         <div class="provider-health">
-          ${dot} <span class="health-label ${healthy ? 'ok' : 'bad'}">${healthLabel}</span>
+          ${dot} <span class="health-label ${healthy ? 'ok' : 'bad'}">${healthLabel}${latency}</span>
         </div>
         <div class="provider-models">${modelsHtml}</div>
+        <div class="provider-cost">${costHtml}</div>
         <div class="provider-actions">
           <button class="btn btn-sm" data-action="test" data-provider-id="${p.id}" title="Run health check">Test</button>
           <button class="btn btn-sm" data-action="models" data-provider-id="${p.id}" title="Fetch model catalog">Models</button>

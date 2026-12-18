@@ -103,7 +103,7 @@
 | T032 | Adopt Cortex memcore + transcript store | High | T005 | Runtime Engineer | 🟢 | Memory write/read, trust math, provenance work | e4ba9d6 |
 | T033 | Add department/org/project memory scopes | Medium | T032 | Runtime Engineer | 🟢 | Memory scoped correctly, cross-agent search works | 4f184de |
 | T034 | Build Memory Explorer UI | Medium | T032 | Frontend Engineer | 🟢 | Browse, search, filter memories by agent/scope | c04fc8c |
-| T035 | Enhance OUTBOX with business deliverable types | Medium | T005 | Frontend Engineer | ⚪ | Listing, proposal, code, design deliverables visible | — |
+| T035 | Enhance OUTBOX with business deliverable types | Medium | T005 | Frontend Engineer | 🟢 | Listing, proposal, code, design deliverables visible | 782a1d4 |
 | T036 | Deliverable versioning + approval workflow | High | T005 | Runtime Engineer | ⚪ | Version history, approve/reject, audit trail | — |
 
 ---
@@ -208,6 +208,7 @@
 | e4ba9d6 | T032 | Adopt Cortex memcore + transcript store |
 | 4f184de | T033 | Add department/org/project memory scopes with cross-agent search |
 | c04fc8c | T034 | Build Memory Explorer UI (browse, search, filter by agent/scope) |
+| 782a1d4 | T035 | Enhance OUTBOX with business deliverable types (listing, proposal, code, design) |
 
 ---
 
@@ -222,13 +223,13 @@
 | 5: Tools & Connectors | 5 | 1 | 0 | 4 | 0 |
 | 6: Factories & Workflows | 6 | 3 | 0 | 3 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
-| 8: Memory & Deliverables | 5 | 3 | 0 | 2 | 0 |
+| 8: Memory & Deliverables | 5 | 4 | 0 | 1 | 0 |
 | 9: Full UI | 11 | 0 | 0 | 11 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **20** | **0** | **58** | **2** |
+| **TOTAL** | **79** | **21** | **0** | **57** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T035 (OUTBOX deliverables).*
+*Updated after each task completion.* Next: T036 (deliverable versioning + approval workflow).*

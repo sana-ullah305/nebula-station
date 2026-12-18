@@ -35,6 +35,7 @@ import { Conveyors } from './conveyors.js';
 import { UI } from './ui.js';
 import { ProviderManager } from './providers.js';
 import { MemoryExplorer } from './memory.js';
+import { DeliverableManager } from './deliverables.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -74,6 +75,9 @@ async function main() {
   // 4c. Memory Explorer panel (browse, search, filter memories by agent/scope).
   const memory = new MemoryExplorer({});
 
+  // 4d. OUTBOX panel (browse business deliverables: listing, proposal, code, design).
+  const outbox = new DeliverableManager({});
+
   // Reflect provider changes in the topbar status briefly.
   bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
 
@@ -86,6 +90,17 @@ async function main() {
     });
     bus.on('memory.written', (e) => { ui.notify(`memory written: ${e.detail.memory?.title || '(untitled)'}`); });
     bus.on('memory.error', (e) => { ui.setStatus('error'); ui.notify(`memory: ${e.detail.error || 'error'}`); });
+  }
+
+  // Topbar nav: open/close the OUTBOX deliverables panel.
+  const navOutbox = document.getElementById('nav-outbox');
+  if (navOutbox) {
+    navOutbox.addEventListener('click', () => { outbox.toggle(); });
+    bus.on('deliverable.list.fetched', (e) => {
+      // brief status flash when a search completes
+    });
+    bus.on('deliverable.viewed', (e) => { ui.notify(`outbox: ${e.detail.deliverable?.title || '(untitled)'}`); });
+    bus.on('deliverable.error', (e) => { ui.setStatus('error'); ui.notify(`outbox: ${e.detail.error || 'error'}`); });
   }
 
   // 5. Agents (animation driven by runtime events).
@@ -116,7 +131,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox };
 
   // 9. Start render loop.
   world.start();

@@ -36,6 +36,7 @@ import { UI } from './ui.js';
 import { ProviderManager } from './providers.js';
 import { MemoryExplorer } from './memory.js';
 import { DeliverableManager } from './deliverables.js';
+import { AgentManager } from './agent-management.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -78,6 +79,9 @@ async function main() {
   // 4d. OUTBOX panel (browse business deliverables: listing, proposal, code, design).
   const outbox = new DeliverableManager({});
 
+  // 4e. Agent Management panel (list, create, configure, inspect, delete agents).
+  const agentManagement = new AgentManager({});
+
   // Reflect provider changes in the topbar status briefly.
   bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
 
@@ -101,7 +105,17 @@ async function main() {
     });
     bus.on('deliverable.viewed', (e) => { ui.notify(`outbox: ${e.detail.deliverable?.title || '(untitled)'}`); });
     bus.on('deliverable.error', (e) => { ui.setStatus('error'); ui.notify(`outbox: ${e.detail.error || 'error'}`); });
-  }
+   }
+
+   // Topbar nav: open/close the Agent Management panel.
+   const navAgents = document.getElementById('nav-agents');
+   if (navAgents) {
+    navAgents.addEventListener('click', () => { agentManagement.toggle(); });
+    bus.on('agent.created', (e) => { ui.notify(`agent created: ${e.detail.agent?.name}`); });
+    bus.on('agent.updated', (e) => { ui.notify(`agent configured: ${e.detail.agent?.name}`); });
+    bus.on('agent.deleted', (e) => { ui.notify(`agent deleted: ${e.detail.agent?.name}`); });
+    bus.on('agent.selected', (e) => { if (e.detail.agent) ui.notify(`agent: ${e.detail.agent.name}`); });
+   }
 
   // 5. Agents (animation driven by runtime events).
   const agents = new Agents({ bus, world, model, ui });
@@ -131,7 +145,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement };
 
   // 9. Start render loop.
   world.start();

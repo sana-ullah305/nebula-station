@@ -299,6 +299,57 @@
   .badge.status-warn { color: var(--warn); border-color: var(--warn); background: rgba(245,158,11,0.12); }
   .badge.status-bad { color: var(--bad); border-color: var(--bad); background: rgba(239,68,68,0.12); }
   .badge.status-muted { color: var(--muted); border-color: var(--muted); background: rgba(139,151,168,0.12); }
+
+  /* NEBULA STATION — Agent Management panel */
+  #agent-panel {
+    pointer-events: auto;
+    position: absolute;
+    top: 100px;
+    left: 16px;
+    width: 560px;
+    background: rgba(7, 11, 22, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 10px;
+    padding: 12px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+    z-index: 10;
+    color: var(--text);
+    font-size: 0.8rem;
+    display: flex; flex-direction: column; gap: 8px;
+    max-height: 82vh;
+  }
+  .agent-list { display: flex; flex-direction: column; gap: 6px; max-height: 44vh; overflow-y: auto; }
+  .agent-row {
+    display: grid;
+    grid-template-columns: 1.7fr auto auto 1fr;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    border: 1px solid rgba(56, 189, 248, 0.15);
+    border-radius: 8px;
+    background: rgba(17, 25, 43, 0.5);
+  }
+  .agent-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .agent-name { font-weight: bold; color: var(--text); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent-meta { font-size: 0.66rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent-status { display: flex; align-items: center; gap: 5px; font-size: 0.68rem; color: var(--muted); }
+  .agent-status-text { color: var(--text); font-weight: bold; }
+  .agent-budget { font-size: 0.68rem; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 135px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent-actions { display: flex; gap: 4px; align-items: flex-end; }
+  .dot.status-idle { background: var(--muted); animation: none; }
+  .dot.status-running { background: var(--ok); animation: none; box-shadow: 0 0 10px var(--ok); }
+  .agent-form { margin-top: 6px; padding: 8px; border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; background: rgba(17, 25, 43, 0.4); display: flex; flex-direction: column; gap: 6px; }
+  .agent-field { display: flex; flex-direction: column; gap: 3px; }
+  .agent-field label { font-size: 0.64rem; color: var(--muted); }
+  .agent-field input, .agent-field select { background: #05080d; border: 1px solid rgba(56,189,248,0.25); color: var(--text); border-radius: 4px; padding: 3px 6px; font-family: inherit; font-size: 0.75rem; }
+  .badge { font-size: 0.65rem; padding: 1px 6px; border-radius: 4px; border: 1px solid; display: inline-block; }
+  .specialty-owner, .specialty-chief { color: var(--accent); border-color: var(--accent); background: rgba(56,189,248,0.12); }
+  .specialty-researcher { color: #a78bfa; border-color: #a78bfa; background: rgba(167,139,250,0.12); }
+  .specialty-engineer { color: #22d3ee; border-color: #22d3ee; background: rgba(34,211,238,0.12); }
+  .specialty-writer { color: #fbbf24; border-color: #fbbf24; background: rgba(251,191,36,0.12); }
+  .specialty-marketer { color: var(--bad); border-color: var(--bad); background: rgba(239,68,68,0.12); }
+  .specialty-muted { color: var(--muted); border-color: var(--muted); background: rgba(139,151,168,0.12); }
   @media (prefers-reduced-motion: reduce) {
    .dot { animation: none; }
   }
@@ -326,6 +377,9 @@
       </div>
       <div class="pill">
         <button id="nav-outbox" class="btn btn-ghost" title="Open OUTBOX deliverables">OUTBOX</button>
+      </div>
+      <div class="pill">
+        <button id="nav-agents" class="btn btn-ghost" title="Open Agent Management">Agents</button>
       </div>
       <div id="status-detail">sidecar: http://localhost:8787/api/events</div>
     </div>

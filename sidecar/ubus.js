@@ -13,6 +13,9 @@ import { EventEmitter } from 'events';
 export const UBUS_EVENTS = {
   // Agent lifecycle
   'agent.run.start': 'agent.run.start',
+  'agent.created': 'agent.created',
+  'agent.updated': 'agent.updated',
+  'agent.deleted': 'agent.deleted',
   'agent.reasoning': 'agent.reasoning',
   'agent.token.delta': 'agent.token.delta',
   'agent.token.usage': 'agent.token.usage',

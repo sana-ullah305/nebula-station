@@ -305,6 +305,51 @@ function getAgent(agentId) {
   return agentRoster.find(a => a.id === agentId);
 }
 
+// Specialties and providers accepted for agent configuration, derived from
+// the T010 core agent roster (agent.roster.json).
+const AGENT_SPECIALTIES = ['owner', 'chief', 'researcher', 'engineer', 'writer', 'marketer'];
+const AGENT_PROVIDERS = ['openrouter', 'anthropic', 'openai-compatible', 'gemini', 'ollama', 'codex', 'claude-cli'];
+
+/**
+ * Validate agent create/update input.
+ * @param {object} input
+ * @param {boolean} isCreate
+ * @returns {string[]} human-readable error messages (empty when valid)
+ */
+function validateAgentInput(input, isCreate = false) {
+  const errors = [];
+  const name = input.name !== undefined ? String(input.name).trim() : '';
+  if (isCreate || input.name !== undefined) {
+    if (!name) errors.push('name is required');
+  }
+  if (isCreate || input.specialty !== undefined) {
+    if (!input.specialty || !AGENT_SPECIALTIES.includes(input.specialty)) {
+      errors.push(`specialty must be one of: ${AGENT_SPECIALTIES.join(', ')}`);
+    }
+  }
+  if (input.model !== undefined) {
+    const m = input.model || {};
+    if (m.provider !== undefined && !AGENT_PROVIDERS.includes(m.provider)) {
+      errors.push(`model.provider must be one of: ${AGENT_PROVIDERS.join(', ')}`);
+    }
+    if ((isCreate || m.modelId !== undefined) && !String(m.modelId || '').trim()) {
+      errors.push('model.modelId is required');
+    }
+  }
+  if (input.budget !== undefined) {
+    const b = input.budget;
+    for (const key of ['runCapUsd', 'agentDailyCapUsd', 'globalDailyCapUsd']) {
+      if (b[key] !== undefined && (typeof b[key] !== 'number' || !Number.isFinite(b[key]) || b[key] < 0)) {
+        errors.push(`budget.${key} must be a non-negative number`);
+      }
+    }
+    if (b.agentDailyCapUsd !== undefined && b.globalDailyCapUsd !== undefined && b.agentDailyCapUsd > b.globalDailyCapUsd) {
+      errors.push('budget.agentDailyCapUsd must not exceed budget.globalDailyCapUsd');
+    }
+  }
+  return errors;
+}
+
 // Create (or reuse) the provider for an agent run using the resolved model.
 // Provider selection is wired through selectProvider/selectProviderWithFallback
 // with the resolved provider+model per run; fallbacks use their own stored
@@ -508,13 +553,134 @@ async function handleRequest(req, res) {
     if (path === '/api/agents' && req.method === 'POST') {
       let body = '';
       for await (const chunk of req) body += chunk;
-      const agent = JSON.parse(body);
-      agent.id = agent.id || randomUUID();
+      const input = JSON.parse(body || '{}');
+      const errors = validateAgentInput(input, true);
+      if (errors.length > 0) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Validation failed', errors }));
+        return;
+      }
+      const id = input.id || randomUUID();
+      const agent = {
+        id,
+        name: String(input.name).trim(),
+        specialty: input.specialty,
+        persona: input.persona || 'professional',
+        skin: input.skin || 'default',
+        model: {
+          provider: input.model && input.model.provider ? input.model.provider : DEFAULT_PROVIDER,
+          modelId: (input.model && input.model.modelId) ? String(input.model.modelId).trim() : DEFAULT_MODEL,
+          tier: (input.model && input.model.tier) || 'balanced',
+          reasoningEffort: (input.model && input.model.reasoningEffort) || 'medium'
+        },
+        approvalMode: input.approvalMode || 'ask',
+        executionProfile: input.executionProfile || 'trusted-project',
+        skills: Array.isArray(input.skills) ? input.skills : [],
+        departmentId: input.departmentId || '',
+        workspaceId: `WORKSPACES/${id}`,
+        budget: {
+          runCapUsd: Number(input.budget && input.budget.runCapUsd !== undefined ? input.budget.runCapUsd : 5),
+          agentDailyCapUsd: Number(input.budget && input.budget.agentDailyCapUsd !== undefined ? input.budget.agentDailyCapUsd : 25),
+          globalDailyCapUsd: Number(input.budget && input.budget.globalDailyCapUsd !== undefined ? input.budget.globalDailyCapUsd : 100)
+        },
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
       agentRoster.push(agent);
       await saveAgentRoster();
+      bus.emitValidated(UBUS_EVENTS['agent.created'], { agent });
       res.writeHead(201, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(agent));
       return;
+    }
+
+    // Agent CRUD: GET/PUT/DELETE /api/agents/:id (inspect, configure, delete)
+    const agentsMatch = path.match(/^\/api\/agents(?:\/(.*))?$/);
+    if (agentsMatch) {
+      const tail = agentsMatch[1];
+      const id = tail ? tail.split('/')[0] : undefined;
+
+      // GET /api/agents/:id — inspect a single agent
+      if (req.method === 'GET' && id) {
+        const agent = getAgent(id);
+        if (!agent) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Agent not found' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ agent }));
+        return;
+      }
+
+      // PUT /api/agents/:id — configure (edit) an agent
+      if (req.method === 'PUT' && id) {
+        const agent = getAgent(id);
+        if (!agent) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Agent not found' }));
+          return;
+        }
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        const patch = JSON.parse(body || '{}');
+        const errors = validateAgentInput(patch, false);
+        if (errors.length > 0) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Validation failed', errors }));
+          return;
+        }
+        const updated = {
+          ...agent,
+          ...(patch.name !== undefined ? { name: String(patch.name).trim() } : {}),
+          ...(patch.specialty !== undefined ? { specialty: patch.specialty } : {}),
+          ...(patch.departmentId !== undefined ? { departmentId: patch.departmentId } : {}),
+          ...(patch.persona !== undefined ? { persona: patch.persona } : {}),
+          ...(patch.skin !== undefined ? { skin: patch.skin } : {}),
+          ...(patch.approvalMode !== undefined ? { approvalMode: patch.approvalMode } : {}),
+          ...(patch.executionProfile !== undefined ? { executionProfile: patch.executionProfile } : {}),
+          ...(patch.skills !== undefined ? { skills: Array.isArray(patch.skills) ? patch.skills : agent.skills } : {}),
+          ...(patch.model !== undefined ? {
+            model: {
+              provider: patch.model.provider !== undefined ? patch.model.provider : agent.model.provider,
+              modelId: patch.model.modelId !== undefined ? String(patch.model.modelId).trim() : agent.model.modelId,
+              tier: patch.model.tier !== undefined ? patch.model.tier : agent.model.tier,
+              reasoningEffort: patch.model.reasoningEffort !== undefined ? patch.model.reasoningEffort : agent.model.reasoningEffort
+            }
+          } : {}),
+          ...(patch.budget !== undefined ? {
+            budget: {
+              runCapUsd: patch.budget.runCapUsd !== undefined ? Number(patch.budget.runCapUsd) : agent.budget.runCapUsd,
+              agentDailyCapUsd: patch.budget.agentDailyCapUsd !== undefined ? Number(patch.budget.agentDailyCapUsd) : agent.budget.agentDailyCapUsd,
+              globalDailyCapUsd: patch.budget.globalDailyCapUsd !== undefined ? Number(patch.budget.globalDailyCapUsd) : agent.budget.globalDailyCapUsd
+            }
+          } : {}),
+          updatedAt: Date.now()
+        };
+        const idx = agentRoster.findIndex(a => a.id === id);
+        agentRoster[idx] = updated;
+        await saveAgentRoster();
+        bus.emitValidated(UBUS_EVENTS['agent.updated'], { agent: updated });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ agent: updated }));
+        return;
+      }
+
+      // DELETE /api/agents/:id — delete an agent
+      if (req.method === 'DELETE' && id) {
+        const idx = agentRoster.findIndex(a => a.id === id);
+        if (idx === -1) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Agent not found' }));
+          return;
+        }
+        const deleted = agentRoster.splice(idx, 1)[0];
+        await saveAgentRoster();
+        bus.emitValidated(UBUS_EVENTS['agent.deleted'], { agent: deleted, id });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
     }
     
     // GET /api/providers/cost — per-model spend summary from tracked usage receipts
@@ -1066,4 +1232,4 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
   });
 }
 
-export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine };
+export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, handleRequest, loadAgentRoster };

@@ -25,6 +25,7 @@ import { createConcurrencyGate, createRunTable } from './concurrency.js';
 import { resolveTools, createCapGate, attenuate } from './capability/resolve.js';
 import { atomicRead, atomicWrite, ensureDir } from './persistence.js';
 import { createFactoryStore } from './factory-store.js';
+import { createDeliverableStore } from './deliverables/index.js';
 import { runAgentLoop } from './loop.js';
 import { createWorkflowEngine } from './workflow.js';
 import { CONTENT_FACTORY_WORKFLOW } from './workflows/content-factory.js';
@@ -49,6 +50,7 @@ let memCore = null;
 let concurrencyGate = null;
 let runTable = null;
 let factoryStore = null;
+let deliverableStore = null;
 let workflowEngine = null;
 
 // Provider management state (configured providers + health/models cache)
@@ -200,6 +202,10 @@ async function initialize() {
   // Initialize factory store (WORKSPACES/factories.json)
   factoryStore = createFactoryStore({ workspacesRoot: WORKSPACES_ROOT, agentRoster });
   await factoryStore.load();
+
+  // Initialize deliverable store (WORKSPACES/deliverables.library.json)
+  deliverableStore = createDeliverableStore({ workspacesRoot: WORKSPACES_ROOT });
+  await deliverableStore.load();
 
   // Initialize workflow engine and register the Content Factory workflow
   workflowEngine = createWorkflowEngine({
@@ -721,6 +727,182 @@ async function handleRequest(req, res) {
      res.writeHead(200, { 'Content-Type': 'application/json' });
      res.end(JSON.stringify({ ok: true }));
      return;
+     }
+    }
+
+    // Deliverable API: GET/POST /api/deliverables, GET /api/deliverables/:id,
+    // POST /api/deliverables/:id/version|approve|reject, GET /api/deliverables/:id/audit
+    const delMatch = path.match(/^\/api\/deliverables(?:\/(.*))?$/);
+    if (delMatch) {
+     const tail = delMatch[1];
+     const id = tail ? tail.split('/')[0] : undefined;
+     const sub = tail ? tail.split('/')[1] : undefined;
+
+     // GET /api/deliverables — list (?type=&status=&agentId=&q=)
+     if (req.method === 'GET' && !id) {
+      const agentId = url.searchParams.get('agentId') || undefined;
+      const decision = await consentBroker.check('compute:deliverable', 'read', { agentId });
+      if (!decision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: decision.reason, tier: decision.tier }));
+       return;
+      }
+      const filters = {};
+      if (url.searchParams.get('type')) filters.type = url.searchParams.get('type');
+      if (url.searchParams.get('status')) filters.status = url.searchParams.get('status');
+      if (agentId) filters.agentId = agentId;
+      if (url.searchParams.get('q')) filters.q = url.searchParams.get('q');
+      if (url.searchParams.get('since')) filters.since = url.searchParams.get('since');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ deliverables: deliverableStore.list(filters) }));
+      return;
+     }
+
+     if (id) {
+      const deliverable = await deliverableStore.get(id);
+      if (!deliverable) {
+       res.writeHead(404, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Deliverable not found' }));
+       return;
+      }
+
+      // GET /api/deliverables/:id/audit — audit trail
+      if (req.method === 'GET' && sub === 'audit') {
+       const readDecision = await consentBroker.check('compute:deliverable', 'read', { agentId: deliverable.agentId, deliverableId: id });
+       if (!readDecision.granted) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Consent denied', reason: readDecision.reason, tier: readDecision.tier }));
+        return;
+       }
+       const trail = await deliverableStore.audit(id);
+       res.writeHead(200, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ id, audit: trail ? trail.audit : [] }));
+       return;
+      }
+
+      // GET /api/deliverables/:id — get with versions
+      if (req.method === 'GET') {
+       const readDecision = await consentBroker.check('compute:deliverable', 'read', { agentId: deliverable.agentId, deliverableId: id });
+       if (!readDecision.granted) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Consent denied', reason: readDecision.reason, tier: readDecision.tier }));
+        return;
+       }
+       res.writeHead(200, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ deliverable }));
+       return;
+      }
+
+      // Mutations require write consent
+      const writeDecision = await consentBroker.check('compute:deliverable', 'write', { agentId: deliverable.agentId, deliverableId: id });
+      if (!writeDecision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: writeDecision.reason, tier: writeDecision.tier }));
+       return;
+      }
+
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const payload = JSON.parse(body || '{}');
+
+      // POST /api/deliverables/:id/version — create new version
+      if (req.method === 'POST' && sub === 'version') {
+       try {
+        const updated = await deliverableStore.version(id, {
+         actor: payload.actor,
+         title: payload.title,
+         content: payload.content,
+         type: payload.type,
+         reason: payload.reason
+        });
+        if (!updated) {
+         res.writeHead(404, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'Deliverable not found' }));
+         return;
+        }
+        bus.emitValidated(UBUS_EVENTS['workflow.approval_required'], { deliverableId: id, version: updated.currentVersion, action: 'versioned', actor: payload.actor });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ deliverable: updated, version: updated.currentVersion }));
+        return;
+       } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: e.message }));
+        return;
+       }
+      }
+
+      // POST /api/deliverables/:id/approve — approve (with reason)
+      if (req.method === 'POST' && sub === 'approve') {
+       try {
+        const updated = await deliverableStore.approve(id, { actor: payload.actor, reason: payload.reason });
+        if (!updated) {
+         res.writeHead(404, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'Deliverable not found' }));
+         return;
+        }
+        bus.emitValidated(UBUS_EVENTS['workflow.approval_required'], { deliverableId: id, version: updated.currentVersion, action: 'approved', actor: payload.actor, reason: payload.reason });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ deliverable: updated }));
+        return;
+       } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: e.message }));
+        return;
+       }
+      }
+
+      // POST /api/deliverables/:id/reject — reject (with reason)
+      if (req.method === 'POST' && sub === 'reject') {
+       try {
+        const updated = await deliverableStore.reject(id, { actor: payload.actor, reason: payload.reason });
+        if (!updated) {
+         res.writeHead(404, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'Deliverable not found' }));
+         return;
+        }
+        bus.emitValidated(UBUS_EVENTS['workflow.approval_required'], { deliverableId: id, version: updated.currentVersion, action: 'rejected', actor: payload.actor, reason: payload.reason });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ deliverable: updated }));
+        return;
+       } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: e.message }));
+        return;
+       }
+      }
+     }
+
+     // POST /api/deliverables — create
+     if (req.method === 'POST' && !id) {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const payload = JSON.parse(body || '{}');
+      const createDecision = await consentBroker.check('compute:deliverable', 'write', { agentId: payload.agentId });
+      if (!createDecision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: createDecision.reason, tier: createDecision.tier }));
+       return;
+      }
+      try {
+       const deliverable = await deliverableStore.note({
+        agentId: payload.agentId,
+        runId: payload.runId,
+        title: payload.title,
+        content: payload.content,
+        type: payload.type,
+        filePath: payload.filePath,
+        metadata: payload.metadata,
+        actor: payload.actor || payload.agentId || 'system'
+       });
+       bus.emitValidated(UBUS_EVENTS['workflow.approval_required'], { deliverableId: deliverable.id, version: 1, action: 'created', actor: deliverable.audit[0]?.actor });
+       res.writeHead(201, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ deliverable }));
+       return;
+      } catch (e) {
+       res.writeHead(400, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: e.message }));
+       return;
+      }
      }
     }
 

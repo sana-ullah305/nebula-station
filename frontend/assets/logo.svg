@@ -1,0 +1,49 @@
+<!--
+ * NEBULA STATION — Original Logo (SVG)
+ * @license MIT
+ * Copyright (c) 2026 NEBULA STATION
+ -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="nebula" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6b3fa0" />
+      <stop offset="50%" stop-color="#00d4aa" />
+      <stop offset="100%" stop-color="#00ff88" />
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="2" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Background: deep space -->
+  <rect width="128" height="128" fill="#05080a" />
+
+  <!-- Nebula cloud (abstract space station silhouette) -->
+  <path d="M 64 12 Q 16 12, 16 64 Q 16 112, 64 112 Q 112 112, 112 64 Q 112 16, 64 12 Z" fill="url(#nebula)" fill-opacity="0.15" />
+
+  <!-- Station core (central hub) -->
+  <circle cx="64" cy="64" r="20" fill="#22d3ee" fill-opacity="0.9" filter="url(#glow)" />
+
+  <!-- Four department arms extending from core -->
+  <rect x="52" y="12" w="24" h="12" rx="2" fill="#38bdf8" fill-opacity="0.9" />
+  <rect x="52" y="104" w="24" h="12" rx="2" fill="#38bdf8" fill-opacity="0.9" />
+  <rect x="12" y="52" w="12" h="24" rx="2" fill="#38bdf8" fill-opacity="0.9" />
+  <rect x="104" y="52" w="12" h="24" rx="2" fill="#38bdf8" fill-opacity="0.9" />
+
+  <!-- Outer ring (station ring / conveyor) -->
+  <path d="M 64 20 Q 100 20, 100 64 Q 100 108, 64 108 Q 28 108, 28 64 Q 28 20, 64 20 Z" fill="none" stroke="#00ff88" stroke-width="2" stroke-dasharray="4 4" />
+
+  <!-- Four corner thrusters -->
+  <circle cx="24" cy="24" r="4" fill="#f472b6" />
+  <circle cx="104" cy="24" r="4" fill="#f472b6" />
+  <circle cx="24" cy="104" r="4" fill="#f472b6" />
+  <circle cx="104" cy="104" r="4" fill="#f472b6" />
+
+  <!-- Central spark -->
+  <circle cx="64" cy="64" r="6" fill="#ffffff" />
+
+  <!-- Text: NEBULA -->
+  <text x="64" y="120" font-family="monospace" font-size="10" font-weight="bold" fill="#e5e7eb" text-anchor="middle" letter-spacing="1">NEBULA</text>
+  <text x="64" y="126" font-family="monospace" font-size="8" font-weight="bold" fill="#38bdf8" text-anchor="middle" letter-spacing="0.5">STATION</text>
+</svg>

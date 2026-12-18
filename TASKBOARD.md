@@ -118,7 +118,7 @@
 | T040 | Task Management (queue, history, drill-down) | High | T005 | Frontend Engineer | 🟢 | Task list, filter, detail view with transcript | 9cf40f5 |
 | T041 | Department Management (rooms, objects, capabilities) | Medium | T011 | Frontend Engineer | 🟢 | Edit station map, place objects, grants update | 303208b |
 | T042 | Integrations UI (providers, MCP, channels, connectors) | High | T012, T017-T019 | Frontend Engineer | ⚪ | All integrations configurable in UI | — |
-| T043 | Approvals Queue (pending, history, policies) | High | T005 | Frontend Engineer | ⚪ | Real-time approval cards, grant management | — |
+| T043 | Approvals Queue (pending, history, policies) | High | T005 | Frontend Engineer | 🟢 | Real-time approval cards, grant management | d0f7667 |
 | T044 | Notifications Center | Medium | T005 | Frontend Engineer | ⚪ | System + channel notifications, dismissible | — |
 | T045 | Financial Ledger (spend + revenue, budgets, alerts) | Critical | T028, T029 | Frontend Engineer | ⚪ | Unified ledger view, budget config, alerts | — |
 | T046 | Analytics (agent, factory, system) | Medium | T030, T031 | Frontend Engineer | ⚪ | Charts, trends, export | — |
@@ -215,6 +215,7 @@
 | 137ad9a | T039 | Conversations UI — per-agent, per-task, delegation threads |
 | 9cf40f5 | T040 | Task Management UI — queue, history, drill-down with transcript |
 || 303208b | T041 | Department Management UI — rooms, objects, capability grants |
+|| d0f7667 | T043 | Approvals Queue — pending cards, history, grant management |
 
 ---
 
@@ -230,12 +231,12 @@
 | 6: Factories & Workflows | 6 | 3 | 0 | 3 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
 | 8: Memory & Deliverables | 5 | 5 | 0 | 0 | 0 |
-| 9: Full UI | 11 | 5 | 0 | 6 | 0 |
+| 9: Full UI | 11 | 6 | 0 | 5 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **26** | **0** | **52** | **2** |
+| **TOTAL** | **79** | **27** | **0** | **51** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T042 (Integrations UI) — Phase 9 continues; one task at a time.
+*Updated after each task completion.* Next: T044 (Notifications Center) — Phase 9 continues; one task at a time.

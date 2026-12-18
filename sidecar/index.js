@@ -211,6 +211,9 @@ async function initialize() {
   deliverableStore = createDeliverableStore({ workspacesRoot: WORKSPACES_ROOT });
   await deliverableStore.load();
 
+  // Initialize transcript store (per-workstream transcripts, incl. task streams)
+  transcriptStore = createTranscriptStore({ transcriptsRoot: join(WORKSPACES_ROOT, 'transcripts'), bus });
+
   // Initialize workflow engine and register the Content Factory workflow
   workflowEngine = createWorkflowEngine({
     bus,
@@ -220,6 +223,7 @@ async function initialize() {
     buildCapCtx,
     resolveRunModel,
     getAgent,
+    transcript: transcriptStore,
     limits: { maxTurns: 25, maxTokens: 50000, maxCost: 5.00 }
   });
   workflowEngine.registerWorkflow(CONTENT_FACTORY_WORKFLOW);
@@ -265,9 +269,6 @@ async function initialize() {
   
   // Initialize workspace lease
   workspaceLease = createWorkspaceLease({ workspacesRoot: WORKSPACES_ROOT, bus });
-  
-  // Initialize transcript store
-  transcriptStore = createTranscriptStore({ transcriptsRoot: join(WORKSPACES_ROOT, 'transcripts'), bus });
 
   // Load persisted conversations (per-agent, per-task, delegation threads)
   await loadConversations();
@@ -1387,10 +1388,129 @@ async function handleRequest(req, res) {
      }
      }
 
+     // Task API: GET /api/tasks, GET /api/tasks/:id, GET /api/tasks/:id/transcript
+     // A task is a workflow run (factory production run) — real application state
+     // produced by running a factory workflow, with a per-run transcript stream.
+     const taskMatch = path.match(/^\/api\/tasks(?:\/(.*))?$/);
+     if (taskMatch) {
+     const tail = taskMatch[1];
+     const id = tail ? tail.split('/')[0] : undefined;
+     const sub = tail ? tail.split('/')[1] : undefined;
+
+     // GET /api/tasks — list (?status=&agentId=&factoryId=&q=)
+     if (req.method === 'GET' && !id) {
+     const status = url.searchParams.get('status') || undefined;
+     const agentId = url.searchParams.get('agentId') || undefined;
+     const factoryId = url.searchParams.get('factoryId') || undefined;
+     const q = url.searchParams.get('q') || undefined;
+     const all = workflowEngine.listRuns().map((run) => {
+      const agentIds = new Set();
+      let turns = 0;
+      let cost = 0;
+      for (const stage of run.stageResults || []) {
+      if (stage.agentId) agentIds.add(stage.agentId);
+      turns += Number(stage.turns || 0);
+      cost += Number(stage.cost || 0);
+      }
+      const currentStageResult = run.currentStage
+      ? (run.stageResults || []).find((s) => s.stageId === run.currentStage)
+      : undefined;
+      const primaryAgent = currentStageResult?.agentId
+      || (run.stageResults?.[0]?.agentId) || '';
+      const workflow = workflowEngine.listWorkflows().find((w) => w.id === run.workflowId);
+      return {
+      id: run.id,
+      factoryId: run.factoryId,
+      workflowId: run.workflowId,
+      workflowName: workflow ? workflow.name : run.workflowId,
+      status: run.status,
+      agentId: primaryAgent,
+      agentIds: Array.from(agentIds),
+      startedAt: run.startedAt,
+      completedAt: run.completedAt,
+      currentStage: run.currentStage,
+      turns,
+      cost
+      };
+     });
+     let filtered = all;
+     if (status) filtered = filtered.filter((t) => t.status === status);
+     if (factoryId) filtered = filtered.filter((t) => t.factoryId === factoryId);
+     if (agentId) filtered = filtered.filter((t) => t.agentIds.includes(agentId));
+     if (q) {
+      const needle = String(q).toLowerCase();
+      filtered = filtered.filter((t) =>
+      String(t.id).toLowerCase().includes(needle)
+      || String(t.factoryId).toLowerCase().includes(needle)
+      || String(t.workflowId).toLowerCase().includes(needle)
+      || String(t.workflowName).toLowerCase().includes(needle)
+      || String(t.status).toLowerCase().includes(needle)
+      );
+     }
+     filtered.sort((a, b) => b.startedAt - a.startedAt);
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ tasks: filtered, count: filtered.length }));
+     return;
+     }
+
+     // GET /api/tasks/:id — task detail
+     if (req.method === 'GET' && id && !sub) {
+     const run = workflowEngine.getRun(id);
+     if (!run) {
+     res.writeHead(404, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Task not found' }));
+     return;
+     }
+     const agentIds = new Set((run.stageResults || []).map((s) => s.agentId).filter(Boolean));
+     const workflow = workflowEngine.listWorkflows().find((w) => w.id === run.workflowId);
+     const factory = factoryStore ? factoryStore.get(run.factoryId) : null;
+     const task = {
+      id: run.id,
+      factoryId: run.factoryId,
+      factoryName: factory ? factory.name : run.factoryId,
+      workflowId: run.workflowId,
+      workflowName: workflow ? workflow.name : run.workflowId,
+      status: run.status,
+      agentIds: Array.from(agentIds),
+      currentStage: run.currentStage,
+      stageResults: run.stageResults || [],
+      startedAt: run.startedAt,
+      completedAt: run.completedAt,
+      inputs: run.inputs,
+      outputs: run.outputs
+     };
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ task }));
+     return;
+     }
+
+     // GET /api/tasks/:id/transcript — transcript for drill-down
+     if (req.method === 'GET' && id && sub === 'transcript') {
+     const run = workflowEngine.getRun(id);
+     if (!run) {
+     res.writeHead(404, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Task not found' }));
+     return;
+     }
+     if (!transcriptStore) {
+     res.writeHead(500, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Transcript store unavailable' }));
+     return;
+     }
+     const limit = Number(url.searchParams.get('limit') || 200);
+     const rows = await transcriptStore.pageAfter(`task:${id}`, {
+     limit: Number.isFinite(limit) && limit > 0 ? limit : 200
+     });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ taskId: id, streamId: `task:${id}`, rows, count: rows.length }));
+     return;
+     }
+     }
+
      // 404
      res.writeHead(404, { 'Content-Type': 'application/json' });
      res.end(JSON.stringify({ error: 'Not found' }));
-  
+ 
      } catch (e) {
     console.error('[NEBULA STATION] Request error:', e);
     res.writeHead(500, { 'Content-Type': 'application/json' });

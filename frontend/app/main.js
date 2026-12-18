@@ -38,6 +38,7 @@ import { MemoryExplorer } from './memory.js';
 import { DeliverableManager } from './deliverables.js';
 import { AgentManager } from './agent-management.js';
 import { ConversationManager } from './conversations.js';
+import { TaskManager } from './tasks.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -85,6 +86,9 @@ async function main() {
 
   // 4f. Conversations panel (per-agent, per-task, delegation threads; real-time chat).
   const conversations = new ConversationManager({});
+
+  // 4g. Task Management panel (queue, history, drill-down with transcript).
+  const tasks = new TaskManager({});
 
   // Reflect provider changes in the topbar status briefly.
   bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
@@ -134,6 +138,14 @@ async function main() {
     });
    }
 
+   // Topbar nav: open/close the Task Management panel.
+   const navTasks = document.getElementById('nav-tasks');
+   if (navTasks) {
+    navTasks.addEventListener('click', () => { tasks.toggle(); });
+    bus.on('task.selected', (e) => { if (e.detail.task) ui.notify(`task: ${e.detail.task.workflowName || e.detail.task.id}`); });
+    bus.on('task.error', (e) => { ui.setStatus('error'); ui.notify(`task: ${e.detail.error || 'error'}`); });
+   }
+
   // 5. Agents (animation driven by runtime events).
   const agents = new Agents({ bus, world, model, ui });
   agents.assignDesks();
@@ -162,7 +174,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks };
 
   // 9. Start render loop.
   world.start();

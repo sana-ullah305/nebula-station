@@ -432,6 +432,54 @@
   .message-form { margin-top: auto; display: flex; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(56, 189, 248, 0.15); }
   .message-form input { flex: 1; background: #05080d; border: 1px solid rgba(56, 189, 248, 0.25); color: var(--text); border-radius: 4px; padding: 3px 6px; font-family: inherit; font-size: 0.75rem; }
   .message-form input:disabled { opacity: 0.5; }
+
+  /* NEBULA STATION — Task Management panel */
+  #tasks-panel {
+    pointer-events: auto;
+    position: absolute;
+    top: 100px;
+    right: 16px;
+    width: 560px;
+    background: rgba(7, 11, 22, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 10px;
+    padding: 12px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+    z-index: 10;
+    color: var(--text);
+    font-size: 0.8rem;
+    display: flex; flex-direction: column; gap: 8px;
+    max-height: 82vh;
+  }
+  .task-list { display: flex; flex-direction: column; gap: 6px; max-height: 42vh; overflow-y: auto; }
+  .task-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    border: 1px solid rgba(56, 189, 248, 0.15);
+    border-radius: 8px;
+    background: rgba(17, 25, 43, 0.5);
+    cursor: pointer;
+  }
+  .task-row:hover { border-color: rgba(56, 189, 248, 0.4); }
+  .task-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .task-title { font-weight: bold; color: var(--text); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-meta { display: flex; flex-direction: column; gap: 2px; font-size: 0.66rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta-item { margin-right: 10px; }
+  .task-actions { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+  .task-detail-body { display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; overflow: auto; max-height: 52vh; }
+  .task-detail-field { display: flex; gap: 8px; align-items: flex-start; }
+  .task-detail-divider { border-top: 1px solid rgba(56, 189, 248, 0.15); margin: 4px 0; }
+  .transcript-list { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; border-top: 1px solid rgba(56, 189, 248, 0.15); padding-top: 6px; }
+  .transcript-row { display: flex; flex-direction: column; gap: 3px; }
+  .transcript-meta { display: flex; align-items: baseline; gap: 8px; }
+  .transcript-time { font-size: 0.62rem; color: var(--muted); margin-left: auto; }
+  .transcript-body { font-size: 0.68rem; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+  .transcript-body pre { margin: 0; font-size: 0.66rem; }
+  .transcript-event { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -462,6 +510,9 @@
       </div>
       <div class="pill">
         <button id="nav-conversations" class="btn btn-ghost" title="Open Conversations">Conversations</button>
+      </div>
+      <div class="pill">
+        <button id="nav-tasks" class="btn btn-ghost" title="Open Task Management">Tasks</button>
       </div>
       <div id="status-detail">sidecar: http://localhost:8787/api/events</div>
     </div>

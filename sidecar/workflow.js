@@ -88,6 +88,7 @@ export function createWorkflowEngine({
   buildCapCtx,
   resolveRunModel,
   getAgent,
+  transcript,
   limits = {}
 }) {
   const emit = bus?.emitValidated?.bind(bus) || (() => {});
@@ -146,6 +147,14 @@ export function createWorkflowEngine({
    */
   function listRunsForFactory(factoryId) {
     return Array.from(runs.values()).filter(r => r.factoryId === factoryId);
+  }
+
+  /**
+   * List all workflow runs (tasks) across factories, newest first.
+   * @returns {WorkflowRun[]}
+   */
+  function listRuns() {
+    return Array.from(runs.values()).sort((a, b) => b.startedAt - a.startedAt);
   }
 
   /**
@@ -241,7 +250,9 @@ export function createWorkflowEngine({
         agentId: agent.id,
         runId: stageRunId,
         model: runModel.modelId,
-        trigger: `workflow:${workflowId}:stage:${stage.id}`
+        trigger: `workflow:${workflowId}:stage:${stage.id}`,
+        transcript,
+        streamId: `task:${runId}`
       });
 
       turns = result.turns;
@@ -444,6 +455,7 @@ export function createWorkflowEngine({
     runWorkflow,
     getRun,
     listRunsForFactory,
+    listRuns,
     cancelRun
   };
 }

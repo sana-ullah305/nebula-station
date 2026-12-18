@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEBULA STATION — Command Deck</title>
+<link rel="preconnect" href="http://localhost:8787">
+<style>
+  /* NEBULA STATION — original branding only. */
+  :root {
+    --panel: #0b1220;
+    --panel-2: #11192b;
+    --text: #d7e3f4;
+    --muted: #8b97a8;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    width: 100%; height: 100%;
+    background: #05080d;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow: hidden;
+  }
+
+  #stage {
+    position: relative;
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: #03050a;
+  }
+
+  canvas#station {
+    display: block;
+    max-width: 100%; max-height: 100%;
+    box-shadow: 0 0 40px rgba(0,0,0,0.8);
+  }
+
+  /* UI overlay sits atop the CRT canvas */
+  #ui {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    padding: 16px;
+    display: flex; flex-direction: column;
+  }
+
+  #topbar {
+    pointer-events: auto;
+    display: flex; align-items: center; gap: 16px;
+    background: rgba(7, 11, 22, 0.75);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 10px;
+    padding: 8px 14px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+  }
+
+  #brand {
+    font-weight: bold; letter-spacing: 0.05em;
+    color: var(--accent);
+    font-size: 1.15rem;
+  }
+
+  #divider { color: var(--muted); font-size: 0.85rem; }
+
+  .pill {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.8rem; color: var(--muted);
+  }
+  .pill strong { color: var(--text); }
+
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--bad);
+    box-shadow: 0 0 0 rgba(239,68,68,0);
+    animation: blink 1.2s infinite;
+  }
+  .dot.online { background: var(--ok); animation: none; box-shadow: 0 0 10px var(--ok); }
+
+  @keyframes blink { 0%,100%{opacity:.4} 50%{opacity:1} }
+
+  #status-detail {
+    margin-left: auto; font-size: 0.75rem; color: var(--muted);
+    min-width: 220px; text-align: right;
+  }
+
+  #hint {
+    pointer-events: none;
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    font-size: 0.7rem; color: var(--muted); letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dot { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="station" width="800" height="600" aria-label="NEBULA STATION world view"></canvas>
+  <div id="ui">
+    <div id="topbar">
+      <div id="brand">NEBULA STATION</div>
+      <div id="divider">&#8226;</div>
+      <div class="pill">
+        <span id="sse-indicator"><span class="dot" id="sse-dot"></span>SSE connecting&hellip;</span>
+      </div>
+      <div class="pill">
+        <strong id="agent-count">0</span> agents
+      </div>
+      <div class="pill">
+        <strong id="station-status">idle</strong>
+      </div>
+      <div id="status-detail">sidecar: http://localhost:8787/api/events</div>
+    </div>
+    <div id="hint">live runtime projection &#8226; no build step &#8226; vanillajs</div>
+  </div>
+</div>
+
+<script type="module" src="app/main.js"></script>
+
+</body>
+</html>

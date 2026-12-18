@@ -32,7 +32,7 @@
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
 | T005 | Port StarNet sidecar (loop, providers, tools, permissions, persistence) | Critical | T002 | Runtime Engineer | 🟢 | `npm start` serves API on :8787, `runAgentLoop` executes | (this commit) |
-| T006 | Port StarNet frontend (world, CRT, worldmodel, stationbake) | Critical | T002 | Frontend Engineer | ⚪ | Station renders, CRT shader works, BFS pathfinding functional | — |
+| T006 | Port StarNet frontend (world, CRT, worldmodel, stationbake) | Critical | T002 | Frontend Engineer | 🟢 | Station renders, CRT shader works, BFS pathfinding functional | (this commit) |
 | T007 | Port Tauri 2 shell + embedded Node, verify desktop build | Critical | T005, T006 | Desktop Engineer | ⚪ | `npm run desktop:dev` opens window, `desktop:build` produces installer | — |
 | T008 | Run StarNet merge gate tests (`npm run test:fast` → 364 steps pass) | Critical | T005, T006, T007 | QA Engineer | ⚪ | All 364 fast tests pass, CI green | — |
 
@@ -205,7 +205,7 @@
 | Phase | Total Tasks | Completed | In Progress | Pending | Blocked |
 |-------|-------------|-----------|-------------|---------|---------|
 | 1: Foundation | 4 | 2 | 0 | 2 | 0 |
-| 2: Core Runtime | 4 | 1 | 0 | 3 | 0 |
+| 2: Core Runtime | 4 | 2 | 0 | 2 | 0 |
 | 3: Branding & Agents | 3 | 0 | 0 | 3 | 0 |
 | 4: Model Gateway | 4 | 0 | 0 | 4 | 0 |
 | 5: Tools & Connectors | 5 | 0 | 0 | 5 | 0 |
@@ -216,7 +216,7 @@
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **3** | **0** | **74** | **2** |
+| **TOTAL** | **79** | **4** | **0** | **73** | **2** |
 
 ---
 

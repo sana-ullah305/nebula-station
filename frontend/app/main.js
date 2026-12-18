@@ -1,0 +1,109 @@
+/*
+ * NEBULA STATION — app/main.js
+ * Frontend entry point. Initialises U.bus, the WorldModel, the procedural
+ * station bake, the Canvas 2D + WebGL CRT renderer, agents, conveyors and
+ * UI, then connects the SSE sidecar stream.
+ *
+ * @license MIT
+ * Copyright (c) 2026 NEBULA STATION
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+import { bus } from './bus.js';
+import { createDefaultWorldModel } from './worldmodel.js';
+import { StationBake } from './stationbake.js';
+import { createWorld } from './world.js';
+import { Agents } from './agents.js';
+import { Conveyors } from './conveyors.js';
+import { UI } from './ui.js';
+import { connect } from './events.js';
+
+const SSE_URL = 'http://localhost:8787/api/events';
+
+/** Bootstrap the NEBULA STATION frontend. */
+async function main() {
+  const display = document.getElementById('station');
+  if (!display) throw new Error('main: #station canvas not found');
+
+  // Offscreen Canvas 2D buffer; the WebGL CRT presents it.
+  const buffer = document.createElement('canvas');
+
+  // 1. World model (rooms, objects, doors, agents, capabilities).
+  const model = createDefaultWorldModel();
+
+  // 2. Procedural station bake: model -> spatial layout.
+  const bake = new StationBake(model);
+  const layout = bake.bake();
+
+  // 3. Renderer: Canvas 2D + WebGL CRT warp.
+  const world = createWorld({
+    displayCanvas: display,
+    bufferCanvas: buffer,
+    layout,
+    reducedMotion: false, // honoured via prefers-reduced-motion inside World
+  });
+
+  // 4. UI overlay.
+  const ui = new UI({});
+  ui.setAgentCount(model.agents.size);
+  ui.setSse(false);
+  ui.setStatus('idle');
+
+  // 5. Agents (animation driven by runtime events).
+  const agents = new Agents({ bus, world, model, ui });
+  agents.assignDesks();
+
+  // 6. Conveyors (work items source -> belt -> bay).
+  const conveyors = new Conveyors({ bus, world, model, ui });
+  conveyors.rebuild(layout);
+
+  // 7. Wire U.bus listeners (SSE -> station animation).
+  bus.on('sse.connected', () => ui.setSse(true));
+  bus.on('sse.disconnected', () => ui.setSse(false));
+
+  // Reflect agent roster changes in the UI.
+  bus.on('agent.run.start', () => ui.setAgentCount(model.agents.size));
+  bus.on('agent.run.end', () => ui.setAgentCount(model.agents.size));
+
+  // Station-wide status flashes.
+  bus.on('system.error', (e) => { ui.setStatus('error'); ui.notify('system error'); });
+  bus.on('system.shutdown', () => { ui.setStatus('offline'); });
+
+  // 8. Connect SSE sidecar stream.
+  const sse = connect(SSE_URL, bus, {
+    onConnect: () => { ui.setStatus('online'); },
+    onDisconnect: () => { ui.setStatus('offline'); ui.notify('SSE disconnected'); },
+    onError: (err) => { console.warn('[NEBULA STATION] SSE error:', err); },
+  });
+
+  // Expose for console debugging.
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout };
+
+  // 9. Start render loop.
+  world.start();
+
+  console.log('[NEBULA STATION] Frontend online —', model.agents.size, 'agents,', layout.rooms.length, 'rooms');
+}
+
+main().catch((err) => {
+  console.error('[NEBULA STATION] Failed to boot:', err);
+  const uiEl = document.getElementById('ui');
+  if (uiEl) uiEl.innerHTML = '<div style="color:#ef4444;padding:12px;font-family:monospace">Failed to boot: ' + err.message + '</div>';
+});

@@ -1,0 +1,12 @@
+{
+  "type": "module",
+  "version": "0.1.0",
+  "description": "NEBULA STATION Frontend",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/**/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

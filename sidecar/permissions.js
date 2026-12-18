@@ -77,10 +77,11 @@ export function isHardlinePath(path) {
  * @param {Function} options.getFullAccess - () => boolean (live predicate)
  * @param {Function} options.askHuman - (dangerKey, scope, args) => Promise<boolean>
  * @param {UBus} [options.bus]
+ * @param {object} [options.approvals] - approvals store (creates real consent records)
  * @returns {object}
  */
 export function createConsentBroker(options) {
-  const { workspaceRoot, getFullAccess, askHuman, bus } = options;
+  const { workspaceRoot, getFullAccess, askHuman, bus, approvals } = options;
   const emit = bus?.emitValidated?.bind(bus) || (() => {});
   
   const cache = new Map(); // dangerKey -> ConsentCacheEntry
@@ -187,7 +188,41 @@ export function createConsentBroker(options) {
     
     // Must ask human (interactive) or deny (autonomous)
     if (askHuman) {
+      // Record a real pending approval for human review so the consent
+      // decision is visible in the approvals queue and can be audited.
+      let pending = null;
+      if (approvals) {
+        try {
+          pending = await approvals.create({
+            type: 'consent',
+            capability,
+            scope,
+            args,
+            agentId: (args && args.agentId) || undefined
+          });
+          emit(UBUS_EVENTS['approval.pending'], { approval: pending, capability, scope, dangerKey: dk });
+        } catch {
+          // Approval recording is best-effort and must not block a consent
+          // decision; continue to ask the human directly.
+          pending = null;
+        }
+      }
+
       const granted = await askHuman(dk, scope, args);
+
+      if (pending) {
+        const decision = granted ? 'approved' : 'rejected';
+        try {
+          const resolved = await approvals.resolve(pending.id, decision, 'human', granted ? 'Human granted' : 'Human denied');
+          emit(
+            granted ? UBUS_EVENTS['approval.approved'] : UBUS_EVENTS['approval.rejected'],
+            { approval: resolved, capability, scope, dangerKey: dk }
+          );
+        } catch {
+          // Resolution is best-effort; the askHuman outcome is still returned.
+        }
+      }
+
       return { granted, tier: 'resolve', reason: granted ? 'Human granted' : 'Human denied' };
     }
     

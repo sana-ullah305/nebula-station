@@ -17,6 +17,7 @@ import { makeRegistry, registerBuiltinFamilies } from './tools/registry.js';
 import { registerMCPTools } from './tools/builtin/mcp.js';
 import { createMCPManager } from './mcp/manager.js';
 import { createConsentBroker, createStandingGrantManager } from './permissions.js';
+import { createApprovalsStore } from './approvals.js';
 import { createWorkspaceLease } from './workspace-lease.js';
 import { checkOperation, isHardlinePath, POSTURES } from './workspace-safety.js';
 import { createTranscriptStore, ROW_KINDS } from './transcriptstore.js';
@@ -45,6 +46,7 @@ let toolRegistry = null;
 let mcpManager = null;
 let consentBroker = null;
 let standingGrants = null;
+let approvals = null;
 let workspaceLease = null;
 let transcriptStore = null;
 let memCore = null;
@@ -289,6 +291,11 @@ async function initialize() {
     // their backing services are adopted; missing deps fall back to stubs.
   });
   
+  // Initialize approvals store (persistent queue of human consent decisions).
+  // Created before the consent broker so consent decisions produce real records.
+  approvals = createApprovalsStore({ workspacesRoot: WORKSPACES_ROOT, bus });
+  await approvals.load();
+
   // Initialize consent broker
   consentBroker = createConsentBroker({
     workspaceRoot: WORKSPACES_ROOT,
@@ -298,7 +305,8 @@ async function initialize() {
       bus.emitValidated(UBUS_EVENTS['permission.ask'], { dangerKey: dk, scope, args });
       return false;
     },
-    bus
+    bus,
+    approvals
   });
   
   // Initialize standing grants
@@ -1233,6 +1241,189 @@ async function handleRequest(req, res) {
      }
     }
 
+    // Approvals API: GET /api/approvals (?status=&type=&agentId=)
+    // POST /api/approvals/:id/approve|reject (body: { actor, reason })
+    // POST /api/approvals (body: { type, capability, scope, args, agentId })
+    const apvMatch = path.match(/^\/api\/approvals(?:\/(.*))?$/);
+    if (apvMatch) {
+     const tail = apvMatch[1];
+     const id = tail ? tail.split('/')[0] : undefined;
+     const sub = tail ? tail.split('/')[1] : undefined;
+
+     // GET /api/approvals — list (?status=&type=&agentId=)
+     if (req.method === 'GET' && !id) {
+      const agentId = url.searchParams.get('agentId') || undefined;
+      const decision = await consentBroker.check('compute:approval', 'read', { agentId });
+      if (!decision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: decision.reason, tier: decision.tier }));
+       return;
+      }
+      const filters = {};
+      if (url.searchParams.get('status')) filters.status = url.searchParams.get('status');
+      if (url.searchParams.get('type')) filters.type = url.searchParams.get('type');
+      if (agentId) filters.agentId = agentId;
+      const list = approvals.list(filters);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ approvals: list, count: list.length }));
+      return;
+     }
+
+     if (id) {
+      const approval = approvals.get(id);
+      if (!approval) {
+       res.writeHead(404, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Approval not found' }));
+       return;
+      }
+
+      // Mutations require write consent on the approval
+      const writeDecision = await consentBroker.check('compute:approval', 'write', { agentId: approval.agentId });
+      if (!writeDecision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: writeDecision.reason, tier: writeDecision.tier }));
+       return;
+      }
+
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const payload = JSON.parse(body || '{}');
+
+      // POST /api/approvals/:id/approve — approve (body: actor, reason)
+      if (req.method === 'POST' && sub === 'approve') {
+       try {
+        const updated = await approvals.approve(id, { actor: payload.actor, reason: payload.reason });
+        if (!updated) {
+         res.writeHead(404, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'Approval not found' }));
+         return;
+        }
+        bus.emitValidated(UBUS_EVENTS['approval.approved'], { approval: updated });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ approval: updated }));
+        return;
+       } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: e.message }));
+        return;
+       }
+      }
+
+      // POST /api/approvals/:id/reject — reject (body: actor, reason)
+      if (req.method === 'POST' && sub === 'reject') {
+       try {
+        const updated = await approvals.reject(id, { actor: payload.actor, reason: payload.reason });
+        if (!updated) {
+         res.writeHead(404, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'Approval not found' }));
+         return;
+        }
+        bus.emitValidated(UBUS_EVENTS['approval.rejected'], { approval: updated });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ approval: updated }));
+        return;
+       } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: e.message }));
+        return;
+       }
+      }
+     }
+
+     // POST /api/approvals — create a pending approval (real consent request)
+     if (req.method === 'POST' && !id) {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const payload = JSON.parse(body || '{}');
+      const createDecision = await consentBroker.check('compute:approval', 'write', { agentId: payload.agentId });
+      if (!createDecision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: createDecision.reason, tier: createDecision.tier }));
+       return;
+      }
+      try {
+       const created = await approvals.create({
+        type: payload.type || 'consent',
+        capability: payload.capability,
+        scope: payload.scope,
+        args: payload.args || {},
+        agentId: payload.agentId
+       });
+       res.writeHead(201, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ approval: created }));
+       return;
+      } catch (e) {
+       res.writeHead(400, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: e.message }));
+       return;
+      }
+     }
+    }
+
+    // Grants API: GET /api/grants — list standing capability grants
+    // POST /api/grants/grant (body: { capability, scope, provenance })
+    // POST /api/grants/revoke (body: { capability, scope })
+    const grtMatch = path.match(/^\/api\/grants(?:\/(.*))?$/);
+    if (grtMatch) {
+     const sub = grtMatch[1];
+
+     // GET /api/grants
+     if (req.method === 'GET' && !sub) {
+      const decision = await consentBroker.check('compute:approval', 'read', { agentId: undefined });
+      if (!decision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: decision.reason, tier: decision.tier }));
+       return;
+      }
+      const list = standingGrants.list();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ grants: list, count: list.length }));
+      return;
+     }
+
+     // POST /api/grants/grant — create a standing capability grant
+     if (sub === 'grant' && req.method === 'POST') {
+      const writeDecision = await consentBroker.check('compute:approval', 'write', { agentId: undefined });
+      if (!writeDecision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: writeDecision.reason, tier: writeDecision.tier }));
+       return;
+      }
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const payload = JSON.parse(body || '{}');
+      try {
+       const ok = await standingGrants.grant(payload.capability, payload.scope, payload.provenance || 'commander');
+       bus.emitValidated(UBUS_EVENTS['grant.updated'], { action: 'grant', capability: payload.capability, scope: payload.scope });
+       res.writeHead(200, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ granted: ok }));
+       return;
+      } catch (e) {
+       res.writeHead(400, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: e.message }));
+       return;
+      }
+     }
+
+     // POST /api/grants/revoke — revoke a standing capability grant
+     if (sub === 'revoke' && req.method === 'POST') {
+      const writeDecision = await consentBroker.check('compute:approval', 'write', { agentId: undefined });
+      if (!writeDecision.granted) {
+       res.writeHead(403, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Consent denied', reason: writeDecision.reason, tier: writeDecision.tier }));
+       return;
+      }
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const payload = JSON.parse(body || '{}');
+      await standingGrants.revoke(payload.capability, payload.scope);
+      bus.emitValidated(UBUS_EVENTS['grant.updated'], { action: 'revoke', capability: payload.capability, scope: payload.scope });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ revoked: true }));
+      return;
+     }
+    }
+
     // Workflow API: GET /api/workflows — list registered workflows
     if (path === '/api/workflows' && req.method === 'GET') {
      res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1642,4 +1833,4 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
   });
 }
 
-export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, handleRequest, loadAgentRoster, conversations, conversationSeq };
+export { bus, toolRegistry, consentBroker, standingGrants, approvals, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, handleRequest, loadAgentRoster, conversations, conversationSeq };

@@ -46,6 +46,14 @@ export const UBUS_EVENTS = {
   'permission.grant': 'permission.grant',
   'permission.deny': 'permission.deny',
   'permission.revoke': 'permission.revoke',
+
+  // Approval events (consent queue)
+  'approval.pending': 'approval.pending',
+  'approval.approved': 'approval.approved',
+  'approval.rejected': 'approval.rejected',
+
+  // Grant events (standing consent grants)
+  'grant.updated': 'grant.updated',
   
   // Concurrency events
   'concurrency.acquired': 'concurrency.acquired',

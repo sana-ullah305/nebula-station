@@ -40,6 +40,7 @@ import { AgentManager } from './agent-management.js';
 import { ConversationManager } from './conversations.js';
 import { TaskManager } from './tasks.js';
 import { DepartmentManager } from './departments.js';
+import { ApprovalQueue } from './approvals.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -93,6 +94,9 @@ async function main() {
 
   // 4h. Department Management panel (edit station map, place objects, grants update).
   const departments = new DepartmentManager({ model });
+
+  // 4i. Approvals Queue panel (pending consent cards, history, grant policies).
+  const approvals = new ApprovalQueue({});
 
   // Reflect provider changes in the topbar status briefly.
   bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
@@ -159,6 +163,16 @@ async function main() {
    bus.on('grant.updated', (e) => { ui.notify(`grant ${e.detail.action}: ${e.detail.objectType} in ${e.detail.department?.name || e.detail.departmentId}`); });
    }
 
+   // Topbar nav: open/close the Approvals Queue panel.
+   const navApprovals = document.getElementById('nav-approvals');
+   if (navApprovals) {
+   navApprovals.addEventListener('click', () => { approvals.toggle(); });
+   bus.on('approval.pending', (e) => { if (e.detail?.approval) ui.notify(`approval pending: ${e.detail.approval.capability}:${e.detail.approval.scope}`); });
+   bus.on('approval.approved', (e) => { ui.notify(`approval approved: ${e.detail?.approval?.capability}:${e.detail?.approval?.scope}`); });
+   bus.on('approval.rejected', (e) => { ui.notify(`approval rejected: ${e.detail?.approval?.capability}:${e.detail?.approval?.scope}`); });
+   bus.on('grant.updated', (e) => { ui.notify(`grant ${e.detail.action}: ${e.detail.capability}:${e.detail.scope}`); });
+   }
+
   // 5. Agents (animation driven by runtime events).
   const agents = new Agents({ bus, world, model, ui });
   agents.assignDesks();
@@ -187,7 +201,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks, departments };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks, departments, approvals };
 
   // 9. Start render loop.
   world.start();

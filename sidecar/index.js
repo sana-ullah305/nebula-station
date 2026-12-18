@@ -28,6 +28,7 @@ import { createFactoryStore } from './factory-store.js';
 import { runAgentLoop } from './loop.js';
 import { createWorkflowEngine } from './workflow.js';
 import { CONTENT_FACTORY_WORKFLOW } from './workflows/content-factory.js';
+import { SOFTWARE_FACTORY_WORKFLOW } from './workflows/software-factory.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -211,6 +212,7 @@ async function initialize() {
     limits: { maxTurns: 25, maxTokens: 50000, maxCost: 5.00 }
   });
   workflowEngine.registerWorkflow(CONTENT_FACTORY_WORKFLOW);
+  workflowEngine.registerWorkflow(SOFTWARE_FACTORY_WORKFLOW);
   
   // Initialize tool registry
   toolRegistry = makeRegistry({

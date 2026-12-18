@@ -1,0 +1,154 @@
+{
+  "agents": [
+    {
+      "id": "agent-owner",
+      "name": "OWNER",
+      "specialty": "owner",
+      "persona": "commanding",
+      "skin": "owner",
+      "model": {
+        "provider": "openrouter",
+        "modelId": "anthropic/claude-3.5-sonnet",
+        "tier": "reasoning",
+        "reasoningEffort": "high"
+      },
+      "approvalMode": "full",
+      "executionProfile": "station-gear",
+      "skills": ["all"],
+      "departmentId": "command",
+      "workspaceId": "WORKSPACES/agent-owner",
+      "budget": {
+        "runCapUsd": 50,
+        "agentDailyCapUsd": 100,
+        "globalDailyCapUsd": 1000
+      },
+      "createdAt": 1734567890000,
+      "updatedAt": 1734567890000
+    },
+    {
+      "id": "agent-ultrod",
+      "name": "ULTROD",
+      "specialty": "chief",
+      "persona": "professional",
+      "skin": "ultrod",
+      "model": {
+        "provider": "openrouter",
+        "modelId": "anthropic/claude-3.5-sonnet",
+        "tier": "reasoning",
+        "reasoningEffort": "high"
+      },
+      "approvalMode": "ask",
+      "executionProfile": "trusted-project",
+      "skills": ["team.dispatch", "plan", "decision-1-3-1", "negotiator", "sop-writing", "budget-oversight"],
+      "departmentId": "command",
+      "workspaceId": "WORKSPACES/agent-ultrod",
+      "budget": {
+        "runCapUsd": 10,
+        "agentDailyCapUsd": 50,
+        "globalDailyCapUsd": 200
+      },
+      "createdAt": 1734567890001,
+      "updatedAt": 1734567890001
+    },
+    {
+      "id": "agent-nova",
+      "name": "NOVA",
+      "specialty": "researcher",
+      "persona": "analytical",
+      "skin": "nova",
+      "model": {
+        "provider": "openrouter",
+        "modelId": "anthropic/claude-3.5-sonnet",
+        "tier": "balanced",
+        "reasoningEffort": "medium"
+      },
+      "approvalMode": "ask",
+      "executionProfile": "trusted-project",
+      "skills": ["web-research", "arxiv-research", "opportunity-scan", "market-analysis", "source-triangulation", "lead-scouting"],
+      "departmentId": "research",
+      "workspaceId": "WORKSPACES/agent-nova",
+      "budget": {
+        "runCapUsd": 5,
+        "agentDailyCapUsd": 25,
+        "globalDailyCapUsd": 100
+      },
+      "createdAt": 1734567890002,
+      "updatedAt": 1734567890002
+    },
+    {
+      "id": "agent-forge",
+      "name": "FORGE",
+      "specialty": "engineer",
+      "persona": "direct",
+      "skin": "forge",
+      "model": {
+        "provider": "openrouter",
+        "modelId": "anthropic/claude-3.5-sonnet",
+        "tier": "balanced",
+        "reasoningEffort": "medium"
+      },
+      "approvalMode": "ask",
+      "executionProfile": "trusted-project",
+      "skills": ["code.run", "shell.exec", "systematic-debugging", "test-writer", "refactor", "verify.run", "etsy-connector", "printify-connector"],
+      "departmentId": "factory",
+      "workspaceId": "WORKSPACES/agent-forge",
+      "budget": {
+        "runCapUsd": 8,
+        "agentDailyCapUsd": 40,
+        "globalDailyCapUsd": 150
+      },
+      "createdAt": 1734567890003,
+      "updatedAt": 1734567890003
+    },
+    {
+      "id": "agent-pixel",
+      "name": "PIXEL",
+      "specialty": "writer",
+      "persona": "creative",
+      "skin": "pixel",
+      "model": {
+        "provider": "openrouter",
+        "modelId": "anthropic/claude-3.5-sonnet",
+        "tier": "balanced",
+        "reasoningEffort": "medium"
+      },
+      "approvalMode": "ask",
+      "executionProfile": "trusted-project",
+      "skills": ["image_generate", "humanizer", "sop-writing", "ghostwriter", "pitch-deck", "brand-design", "marketing-assets"],
+      "departmentId": "creative",
+      "workspaceId": "WORKSPACES/agent-pixel",
+      "budget": {
+        "runCapUsd": 6,
+        "agentDailyCapUsd": 30,
+        "globalDailyCapUsd": 120
+      },
+      "createdAt": 1734567890004,
+      "updatedAt": 1734567890004
+    },
+    {
+      "id": "agent-cipher",
+      "name": "CIPHER",
+      "specialty": "marketer",
+      "persona": "friendly",
+      "skin": "cipher",
+      "model": {
+        "provider": "openrouter",
+        "modelId": "anthropic/claude-3.5-sonnet",
+        "tier": "balanced",
+        "reasoningEffort": "medium"
+      },
+      "approvalMode": "ask",
+      "executionProfile": "trusted-project",
+      "skills": ["email-classification", "email-drafting", "message-classification", "humanizer", "translation-pass", "announcement-kit"],
+      "departmentId": "comms",
+      "workspaceId": "WORKSPACES/agent-cipher",
+      "budget": {
+        "runCapUsd": 3,
+        "agentDailyCapUsd": 15,
+        "globalDailyCapUsd": 60
+      },
+      "createdAt": 1734567890005,
+      "updatedAt": 1734567890005
+    }
+  ]
+}

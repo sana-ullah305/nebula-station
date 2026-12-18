@@ -43,7 +43,7 @@
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
 | T009 | Rebrand: NEBULA STATION name, original logo, pixel-art sprites, station map | Critical | T008 | Frontend Engineer | 🟢 | No StarNet branding remains, original art loads, station map custom | (this commit) |
-| T010 | Define core agents (ULTROD, NOVA, FORGE, PIXEL, CIPHER) in roster | High | T009 | Runtime Engineer | ⚪ | 5 agents in `agent.roster.json`, correct specialties, departments, budgets | — |
+| T010 | Define core agents (ULTROD, NOVA, FORGE, PIXEL, CIPHER) in roster | High | T009 | Runtime Engineer | 🟢 | 5 agents in `agent.roster.json`, correct specialties, departments, budgets | (this commit) |
 | T011 | Place department rooms + objects in station map, verify capability grants | High | T010 | Frontend Engineer | ⚪ | 7 rooms with correct objects, agents walk to desks on run | — |
 
 ---
@@ -206,7 +206,7 @@
 |-------|-------------|-----------|-------------|---------|---------|
 | 1: Foundation | 4 | 2 | 0 | 2 | 0 |
 | 2: Core Runtime | 4 | 4 | 0 | 0 | 0 |
-| 3: Branding & Agents | 3 | 1 | 0 | 2 | 0 |
+| 3: Branding & Agents | 3 | 2 | 0 | 1 | 0 |
 | 4: Model Gateway | 4 | 0 | 0 | 4 | 0 |
 | 5: Tools & Connectors | 5 | 0 | 0 | 5 | 0 |
 | 6: Factories & Workflows | 6 | 0 | 0 | 6 | 0 |
@@ -216,7 +216,7 @@
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **7** | **0** | **70** | **2** |
+| **TOTAL** | **79** | **8** | **0** | **69** | **2** |
 
 ---
 

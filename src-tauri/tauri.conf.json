@@ -1,0 +1,84 @@
+{
+  "$schema": "https://schemas.tauri.dev/schema.json",
+  "build": {
+    "beforeBuildCommand": "",
+    "beforeDevCommand": "npx serve ../frontend -l 1420",
+    "devPath": "http://localhost:1420",
+    "distDir": "../frontend"
+  },
+  "package": {
+    "productName": "NEBULA STATION",
+    "version": "0.1.0"
+  },
+  "tauri": {
+    "bundle": {
+      "active": true,
+      "targets": "all",
+      "identifier": "ai.nebula.station",
+      "icon": [
+        "icons/32x32.png",
+        "icons/128x128.png",
+        "icons/128x128@2x.png",
+        "icons/icon.icns",
+        "icons/icon.ico"
+      ],
+      "resources": [
+        "sidecar/**/*"
+      ],
+      "externalBin": [
+        "sidecar/index.js"
+      ],
+      "copyright": "Copyright (c) 2026 NEBULA STATION",
+      "category": "DeveloperTool",
+      "shortDescription": "NEBULA STATION desktop shell",
+      "longDescription": "NEBULA STATION — autonomous AI space station desktop shell (Tauri 2 + embedded Node sidecar)."
+    },
+    "security": {
+      "csp": null,
+      "capabilities": []
+    },
+    "windows": [
+      {
+        "title": "NEBULA STATION",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true
+      }
+    ],
+    "plugins": {
+      "keychain": {
+        "service": "ai.nebula.station"
+      },
+      "dialog": {},
+      "fs": {
+        "scope": {
+          "$app": ["/*"],
+          "$resource": ["sidecar/**/*"]
+        }
+      },
+      "shell": {
+        "scope": {
+          "open": [
+            {
+              "name": "sidecar",
+              "cmd": "node",
+              "args": ["sidecar/index.js"]
+            }
+          ]
+        }
+      }
+    },
+    "updater": {
+      "enabled": true,
+      "endpoints": [
+        "https://github.com/sana-ullah305/nebula-station/releases/latest/download/update.json"
+      ],
+      "timeout": 0,
+      "dialog": true
+    }
+  }
+}

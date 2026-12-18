@@ -79,7 +79,12 @@ export const UBUS_EVENTS = {
   // Channel events
   'channel.message.in': 'channel.message.in',
   'channel.message.out': 'channel.message.out',
-  
+
+  // Conversation events (T039)
+  'conversation.created': 'conversation.created',
+  'message.sent': 'message.sent',
+  'delegation.started': 'delegation.started',
+
   // MCP events
   'mcp.connect': 'mcp.connect',
   'mcp.disconnect': 'mcp.disconnect',
@@ -169,7 +174,11 @@ export class UBus extends EventEmitter {
     if (this.history.length > this.maxHistory) {
       this.history.shift();
     }
-    return super.emit(type, event);
+    const emitted = super.emit(type, event);
+    // Also emit a generic 'event' so SSE consumers (and any catch-all
+    // subscribers) receive every bus event in real time.
+    super.emit('event', event);
+    return emitted;
   }
   
   /**

@@ -37,6 +37,7 @@ import { ProviderManager } from './providers.js';
 import { MemoryExplorer } from './memory.js';
 import { DeliverableManager } from './deliverables.js';
 import { AgentManager } from './agent-management.js';
+import { ConversationManager } from './conversations.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -82,6 +83,9 @@ async function main() {
   // 4e. Agent Management panel (list, create, configure, inspect, delete agents).
   const agentManagement = new AgentManager({});
 
+  // 4f. Conversations panel (per-agent, per-task, delegation threads; real-time chat).
+  const conversations = new ConversationManager({});
+
   // Reflect provider changes in the topbar status briefly.
   bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
 
@@ -119,6 +123,17 @@ async function main() {
     bus.on('profile.error', (e) => { ui.setStatus('error'); ui.notify(`profile: ${e.detail.error || 'error'}`); });
    }
 
+   // Topbar nav: open/close the Conversations panel.
+   const navConversations = document.getElementById('nav-conversations');
+   if (navConversations) {
+    navConversations.addEventListener('click', () => { conversations.toggle(); });
+    bus.on('message.sent', (e) => { ui.notify(`message sent: ${e.detail.message?.content?.text || ''}`); });
+    bus.on('delegation.started', (e) => {
+    const d = e.detail.delegation || {};
+    ui.notify(`delegation: ${d.from} → ${d.to}`);
+    });
+   }
+
   // 5. Agents (animation driven by runtime events).
   const agents = new Agents({ bus, world, model, ui });
   agents.assignDesks();
@@ -147,7 +162,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations };
 
   // 9. Start render loop.
   world.start();

@@ -51,6 +51,10 @@ let concurrencyGate = null;
 let runTable = null;
 let factoryStore = null;
 let deliverableStore = null;
+// Conversations (per-agent, per-task, delegation threads) — T039
+let conversations = new Map();   // id -> conversation
+let conversationSeq = 0;
+const CONVERSATIONS_PATH = join(WORKSPACES_ROOT, 'conversations.json');
 let workflowEngine = null;
 
 // Provider management state (configured providers + health/models cache)
@@ -264,7 +268,10 @@ async function initialize() {
   
   // Initialize transcript store
   transcriptStore = createTranscriptStore({ transcriptsRoot: join(WORKSPACES_ROOT, 'transcripts'), bus });
-  
+
+  // Load persisted conversations (per-agent, per-task, delegation threads)
+  await loadConversations();
+
   // Initialize memory core (Cortex memcore)
   memCore = createMemCore({ workspaceRoot: WORKSPACES_ROOT, bus });
   await memCore.load();
@@ -298,6 +305,66 @@ async function loadAgentRoster() {
 async function saveAgentRoster() {
   const rosterPath = join(WORKSPACES_ROOT, 'agent.roster.json');
   await atomicWrite(rosterPath, { agents: agentRoster });
+}
+
+/* ---------------------------------------------------------------- conversations (T039) */
+
+const CONVERSATION_TYPES = ['agent', 'task', 'delegation'];
+
+async function loadConversations() {
+  try {
+    const data = await atomicRead(CONVERSATIONS_PATH, { conversations: [], seq: 0 });
+    conversationSeq = Number(data.seq || 0);
+    if (!Number.isFinite(conversationSeq)) conversationSeq = 0;
+    for (const c of data.conversations || []) {
+      conversations.set(c.id, c);
+    }
+  } catch {
+    conversations = new Map();
+    conversationSeq = 0;
+  }
+}
+
+async function saveConversations() {
+  await atomicWrite(CONVERSATIONS_PATH, {
+    seq: conversationSeq,
+    conversations: Array.from(conversations.values())
+  });
+}
+
+function validateConversationInput(input, isCreate = false) {
+  const errors = [];
+  const type = input.type;
+  if (isCreate || type !== undefined) {
+    if (!type || !CONVERSATION_TYPES.includes(type)) {
+      errors.push(`type must be one of: ${CONVERSATION_TYPES.join(', ')}`);
+    }
+  }
+  if (isCreate || input.title !== undefined) {
+    const title = String(input.title || '').trim();
+    if (!title) errors.push('title is required');
+  }
+  return errors;
+}
+
+function conversationStreamId(conversationId) {
+  return `conversation:${conversationId}`;
+}
+
+// Get conversation by ID
+function getConversation(id) {
+  return conversations.get(id);
+}
+
+function listConversations(filters = {}) {
+  let list = Array.from(conversations.values());
+  if (filters.type) list = list.filter((c) => c.type === filters.type);
+  if (filters.agentId) {
+    list = list.filter((c) => c.agentId === filters.agentId || c.participants.includes(filters.agentId));
+  }
+  if (filters.taskId) list = list.filter((c) => c.taskId === filters.taskId);
+  list.sort((a, b) => b.updatedAt - a.updatedAt);
+  return list;
 }
 
 // Get agent by ID
@@ -1190,6 +1257,136 @@ async function handleRequest(req, res) {
      }
      }
 
+     // Conversation API: GET/POST /api/conversations
+     const convMatch = path.match(/^\/api\/conversations(?:\/(.*))?$/);
+     if (convMatch) {
+     const tail = convMatch[1];
+     const id = tail ? tail.split('/')[0] : undefined;
+     const sub = tail ? tail.split('/')[1] : undefined;
+
+     // GET /api/conversations — list (?type=&agentId=&taskId=)
+     if (req.method === 'GET' && !id) {
+      const filters = {};
+      if (url.searchParams.get('type')) filters.type = url.searchParams.get('type');
+      if (url.searchParams.get('agentId')) filters.agentId = url.searchParams.get('agentId');
+      if (url.searchParams.get('taskId')) filters.taskId = url.searchParams.get('taskId');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ conversations: listConversations(filters) }));
+      return;
+     }
+
+     // POST /api/conversations — create a conversation
+     if (req.method === 'POST' && !id) {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const input = JSON.parse(body || '{}');
+      const errors = validateConversationInput(input, true);
+      if (errors.length > 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Validation failed', errors }));
+      return;
+      }
+      const id = `conv_${++conversationSeq}`;
+      const now = Date.now();
+      const participants = Array.isArray(input.participants) ? input.participants.slice() : [];
+      const conversation = {
+      id,
+      type: input.type,
+      title: String(input.title).trim(),
+      agentId: input.agentId || null,
+      taskId: input.taskId || null,
+      participants,
+      delegations: [],
+      messageCount: 0,
+      createdAt: now,
+      updatedAt: now
+      };
+      conversations.set(id, conversation);
+      await saveConversations();
+      bus.emitValidated(UBUS_EVENTS['conversation.created'], { conversation });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ conversation }));
+      return;
+     }
+
+     // GET /api/conversations/:id — get conversation (+ messages)
+     if (req.method === 'GET' && id) {
+      const conversation = getConversation(id);
+      if (!conversation) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Conversation not found' }));
+      return;
+      }
+      const limit = Number(url.searchParams.get('limit') || 50);
+      const after = url.searchParams.get('after') || undefined;
+      const messages = await transcriptStore.pageAfter(conversationStreamId(id), {
+      afterRowId: after,
+      limit: Number.isFinite(limit) && limit > 0 ? limit : 50
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ conversation, messages }));
+      return;
+     }
+
+     // POST /api/conversations/:id/messages — send a message
+     if (req.method === 'POST' && id && sub === 'messages') {
+     // Lazily initialise the transcript store when the sidecar is used
+     // without initialize() (e.g. in tests); normally set in initialize().
+     if (!transcriptStore) {
+     transcriptStore = createTranscriptStore({ transcriptsRoot: join(WORKSPACES_ROOT, 'transcripts'), bus });
+     }
+     const conversation = getConversation(id);
+      if (!conversation) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Conversation not found' }));
+      return;
+      }
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const input = JSON.parse(body || '{}');
+      const actor = String(input.actor || 'system').trim();
+      const text = String(input.text || '').trim();
+      if (!text) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'text is required' }));
+      return;
+      }
+      const kind = input.kind && ROW_KINDS[input.kind] ? input.kind : ROW_KINDS.USER;
+      const delegation = input.delegation && input.delegation.from && input.delegation.to
+      ? { from: String(input.delegation.from), to: String(input.delegation.to) }
+      : null;
+
+      const message = await transcriptStore.append(conversationStreamId(id), {
+      kind,
+      content: { text, actor, ...(delegation ? { delegation } : {}) },
+      turnId: input.turnId || undefined,
+      meta: input.meta || undefined
+      });
+
+      conversation.messageCount += 1;
+      conversation.updatedAt = Date.now();
+      if (delegation) {
+      conversation.delegations.push({ from: delegation.from, to: delegation.to, at: conversation.updatedAt });
+      if (!conversation.participants.includes(delegation.from)) conversation.participants.push(delegation.from);
+      if (!conversation.participants.includes(delegation.to)) conversation.participants.push(delegation.to);
+      }
+      await saveConversations();
+
+      bus.emitValidated(UBUS_EVENTS['message.sent'], { conversation, message });
+      if (delegation) {
+      bus.emitValidated(UBUS_EVENTS['delegation.started'], {
+       conversation,
+       delegation: { from: delegation.from, to: delegation.to, at: conversation.updatedAt },
+       message
+      });
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ conversation, message }));
+      return;
+     }
+     }
+
      // 404
      res.writeHead(404, { 'Content-Type': 'application/json' });
      res.end(JSON.stringify({ error: 'Not found' }));
@@ -1232,4 +1429,4 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
   });
 }
 
-export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, handleRequest, loadAgentRoster };
+export { bus, toolRegistry, consentBroker, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, handleRequest, loadAgentRoster, conversations, conversationSeq };

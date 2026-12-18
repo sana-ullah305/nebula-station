@@ -112,7 +112,7 @@
 
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
-| T037 | Agent Management (create, configure, inspect) | High | T010 | Frontend Engineer | ⚪ | Full CRUD for agents, validation | — |
+| T037 | Agent Management (create, configure, inspect) | High | T010 | Frontend Engineer | 🟢 | Full CRUD for agents, validation | 7ba699b |
 | T038 | Agent Profiles (personality, model, tools, budget, memory) | High | T010, T014 | Frontend Engineer | ⚪ | All agent config editable in UI | — |
 | T039 | Conversations (per-agent, per-task, delegation threads) | High | T005 | Frontend Engineer | ⚪ | Real-time chat view, delegation visible | — |
 | T040 | Task Management (queue, history, drill-down) | High | T005 | Frontend Engineer | ⚪ | Task list, filter, detail view with transcript | — |
@@ -210,6 +210,7 @@
 | c04fc8c | T034 | Build Memory Explorer UI (browse, search, filter by agent/scope) |
 | 782a1d4 | T035 | Enhance OUTBOX with business deliverable types (listing, proposal, code, design) |
 | 0e97ae9 | T036 | Deliverable versioning + approval workflow (version history, approve/reject, audit trail) |
+| 7ba699b | T037 | Agent Management UI with full CRUD and validation |
 
 ---
 
@@ -225,11 +226,11 @@
 | 6: Factories & Workflows | 6 | 3 | 0 | 3 | 0 |
 | 7: Command Center | 5 | 0 | 0 | 5 | 0 |
 | 8: Memory & Deliverables | 5 | 5 | 0 | 0 | 0 |
-| 9: Full UI | 11 | 0 | 0 | 11 | 0 |
+| 9: Full UI | 11 | 1 | 0 | 10 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **22** | **0** | **56** | **2** |
+| **TOTAL** | **79** | **23** | **0** | **55** | **2** |
 
 ---
 

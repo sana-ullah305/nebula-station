@@ -5,7 +5,7 @@
 
 import { createServer } from 'http';
 import { promises as fs } from 'fs';
-import { join, resolve, dirname } from 'path';
+import { join, resolve, dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { randomUUID } from 'crypto';
 
@@ -26,8 +26,10 @@ import { createMemCore } from './memcore.js';
 import { createConcurrencyGate, createRunTable } from './concurrency.js';
 import { resolveTools, createCapGate, attenuate } from './capability/resolve.js';
 import { CAP_REGISTRY } from './capability/registry.js';
-import { atomicRead, atomicWrite, ensureDir } from './persistence.js';
+import { atomicRead, atomicWrite, ensureDir, listFiles } from './persistence.js';
 import { createFactoryStore } from './factory-store.js';
+import { createNightShift } from './nightshift.js';
+import { createCronDriver } from './cron.js';
 import { createDeliverableStore } from './deliverables/index.js';
 import { runAgentLoop } from './loop.js';
 import { createWorkflowEngine } from './workflow.js';
@@ -56,6 +58,14 @@ let concurrencyGate = null;
 let runTable = null;
 let factoryStore = null;
 let deliverableStore = null;
+// System settings state (security + autonomy + backup) — persisted to
+// WORKSPACES/settings.json. This is real system state, not a simulation.
+let settings = null;
+const SETTINGS_PATH = join(WORKSPACES_ROOT, 'settings.json');
+const BACKUPS_ROOT = join(WORKSPACES_ROOT, 'backups');
+// Autonomy drivers behind the settings autonomy toggles (real system state).
+let nightshift = null;
+let cronDriver = null;
 // Conversations (per-agent, per-task, delegation threads) — T039
 let conversations = new Map();   // id -> conversation
 let conversationSeq = 0;
@@ -238,9 +248,131 @@ async function fetchProviderModels(cfg) {
 }
 
 // Initialize all subsystems
+/**
+ * Default system settings. Every field is real, persisted system state:
+ * security (consent mode, E-STOP, budget caps) and autonomy (night shift,
+ * scheduled execution, autonomous mode) plus backup bookkeeping.
+ * @type {object}
+ */
+const DEFAULT_SETTINGS = {
+  version: 1,
+  updatedAt: 0,
+  security: {
+    // 'interactive' (ask/deny via consent ladder) | 'autonomous' (deny by
+    // default, no human prompt) | 'full-access' (bypass tier).
+    consentMode: 'interactive',
+    estop: false,
+    budgetCaps: { perRunUsd: 10.00, perDayUsd: 100.00, perAgentUsd: 10.00 }
+  },
+  autonomy: {
+    nightShift: { enabled: false },
+    scheduledExecution: false,
+    autonomousMode: false
+  },
+  backup: {
+    lastBackupAt: null,
+    lastRestoreAt: null,
+    backupCount: 0
+  }
+};
+
+/**
+ * Load settings from disk, falling back to defaults.
+ * @returns {Promise<object>}
+ */
+async function loadSettings() {
+  try {
+    const data = await atomicRead(SETTINGS_PATH, null);
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      return {
+        ...DEFAULT_SETTINGS,
+        ...data,
+        security: { ...DEFAULT_SETTINGS.security, ...(data.security || {}) },
+        autonomy: { ...DEFAULT_SETTINGS.autonomy, ...(data.autonomy || {}) },
+        backup: { ...DEFAULT_SETTINGS.backup, ...(data.backup || {}) }
+      };
+    }
+  } catch {
+    // fall through to defaults
+  }
+  return { ...DEFAULT_SETTINGS };
+}
+
+/**
+ * Persist settings to disk (atomic write).
+ * @returns {Promise<void>}
+ */
+async function saveSettings() {
+  settings.updatedAt = Date.now();
+  await atomicWrite(SETTINGS_PATH, settings);
+}
+
+/**
+ * Apply autonomy settings to the live night shift / cron drivers so the
+ * settings toggle real system behaviour, not a UI-only flag.
+ * @returns {Promise<void>}
+ */
+async function applySettings() {
+  if (nightshift) {
+    const ns = nightshift.getStatus();
+    if (settings.security.estop && !ns.estop) await nightshift.estop();
+    if (!settings.security.estop && ns.estop) await nightshift.resetEstop();
+    if (settings.autonomy.nightShift.enabled) nightshift.start();
+    else nightshift.stop();
+  }
+  if (cronDriver) {
+    if (settings.autonomy.scheduledExecution) cronDriver.start();
+    else cronDriver.stop();
+  }
+}
+
+/**
+ * Run a single agent turn. Wires the autonomy settings (night shift, scheduled
+ * execution) to real agent runs via the normal agent loop.
+ * @param {string} agentId
+ * @param {string} task - user task / instruction for the agent
+ * @returns {Promise<void>}
+ */
+async function dispatchRun(agentId, task) {
+  const agent = getAgent(agentId);
+  if (!agent) throw new Error(`Agent not found: ${agentId}`);
+  const runModel = resolveRunModel(agent, undefined);
+  const provider = await getProvider(agent, runModel);
+  const capCtx = buildCapCtx(agent, { rooms: [], agentPositions: {} });
+  const runId = randomUUID();
+  const streamId = `autonomy-${agentId}-${runId}`;
+  await runAgentLoop({
+    messages: [{ role: 'user', content: String(task) }],
+    provider,
+    emit: bus.emitValidated.bind(bus),
+    tools: toolRegistry,
+    limits: { maxTurns: 10, maxTokens: 20000, maxCost: 2.00 },
+    signal: AbortSignal.none,
+    cost: {
+      calculate: (usage, model) => {
+        const receipt = logUsageReceipt(runModel.provider, model, usage);
+        return receipt.costUsd;
+      }
+    },
+    dispatch: toolRegistry.dispatch.bind(toolRegistry),
+    capCtx,
+    agentId,
+    runId,
+    model: runModel.modelId,
+    trigger: 'autonomy',
+    mem: memCore,
+    transcript: transcriptStore,
+    streamId
+  });
+}
+
 async function initialize() {
   // Ensure workspaces directory
   await ensureDir(WORKSPACES_ROOT);
+  
+  // Load system settings (persisted real state) before the consent broker so
+  // consent mode can gate full access.
+  settings = await loadSettings();
   
   // Load agent roster
   await loadAgentRoster();
@@ -327,7 +459,9 @@ async function initialize() {
   // Initialize consent broker
   consentBroker = createConsentBroker({
     workspaceRoot: WORKSPACES_ROOT,
-    getFullAccess: () => false, // Will be overridden per-agent
+    // 'full-access' consent mode grants the bypass tier (real, revocable);
+    // 'interactive'/'autonomous' route through the 4-tier consent ladder.
+    getFullAccess: () => settings.security.consentMode === 'full-access',
     askHuman: async (dk, scope, args) => {
       // In autonomous mode, deny by default
       bus.emitValidated(UBUS_EVENTS['permission.ask'], { dangerKey: dk, scope, args });
@@ -357,7 +491,26 @@ async function initialize() {
   
   // Load persisted provider configs
   await loadProviders();
-  
+
+  // Autonomy drivers behind the settings autonomy toggles. Started/stopped
+  // by applySettings() based on the persisted settings (off by default).
+  nightshift = createNightShift({
+    workspacesRoot: WORKSPACES_ROOT,
+    getAgentRoster: () => agentRoster,
+    dispatchRun,
+    bus
+  });
+  await nightshift.load();
+
+  cronDriver = createCronDriver({
+    workspacesRoot: WORKSPACES_ROOT,
+    dispatchRun,
+    bus
+  });
+
+  // Apply persisted settings to the live drivers (E-STOP, night shift, cron).
+  await applySettings();
+
   console.log('[NEBULA STATION] Sidecar initialized');
   console.log(`[NEBULA STATION] Providers configured: ${providerConfigs.size}`);
   console.log(`[NEBULA STATION] Workspaces: ${WORKSPACES_ROOT}`);
@@ -1854,10 +2007,175 @@ async function handleRequest(req, res) {
      }
      }
 
+     // Settings API:
+     //   GET    /api/settings              — list all settings (security, autonomy, backup)
+     //   PUT    /api/settings              — update settings (merged, persisted)
+     //   POST   /api/settings/backup       — trigger a real backup
+     //   POST   /api/settings/restore      — trigger a restore from the latest backup
+     const stMatch = path.match(/^\/api\/settings(?:\/(.*))?$/);
+     if (stMatch) {
+     const sub = stMatch[1];
+
+     // GET /api/settings — list all settings (+ live autonomy driver status)
+     if (req.method === 'GET' && !sub) {
+      const nsStatus = nightshift ? nightshift.getStatus() : null;
+      const payload = {
+      settings,
+      live: {
+       nightShift: nsStatus ? {
+       enabled: nsStatus.enabled,
+       estop: nsStatus.estop,
+       beatsUsed: nsStatus.beatsUsed,
+       beatsPerDay: nsStatus.beatsPerDay
+       } : null,
+       cron: cronDriver ? { jobs: (cronDriver.jobs || (() => []))().length } : null
+      }
+      };
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(payload));
+      return;
+     }
+
+     // PUT /api/settings — update settings
+     if (req.method === 'PUT' && !sub) {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      let patch;
+      try {
+      patch = JSON.parse(body || '{}');
+      } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Invalid JSON body' }));
+      return;
+      }
+      if (patch && typeof patch === 'object' && !Array.isArray(patch)) {
+      settings = {
+       ...settings,
+       ...patch,
+       security: { ...settings.security, ...(patch.security || {}) },
+       autonomy: { ...settings.autonomy, ...(patch.autonomy || {}) },
+       backup: { ...settings.backup, ...(patch.backup || {}) }
+      };
+      try {
+       await saveSettings();
+       await applySettings();
+       bus.emitValidated('settings.updated', { settings });
+       res.writeHead(200, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ ok: true, settings }));
+       return;
+      } catch (e) {
+       bus.emitValidated('settings.error', { error: e.message, source: 'save' });
+       res.writeHead(500, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: e.message }));
+       return;
+      }
+      }
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Settings body must be an object' }));
+      return;
+     }
+
+     // POST /api/settings/backup — trigger a real backup of settings + state
+     if (sub === 'backup' && req.method === 'POST') {
+      bus.emitValidated('backup.started', { timestamp: Date.now() });
+      try {
+      await ensureDir(BACKUPS_ROOT);
+      const stamp = new Date(Date.now()).toISOString().replace(/[:.]/g, '-');
+      const backupDir = join(BACKUPS_ROOT, `backup-${stamp}`);
+      await ensureDir(backupDir);
+
+      const sources = [SETTINGS_PATH,
+       join(WORKSPACES_ROOT, 'nightshift.state.json'),
+       join(WORKSPACES_ROOT, 'cron.jobs.json'),
+       join(WORKSPACES_ROOT, '.standing-grants.json')];
+      let copied = 0;
+      for (const src of sources) {
+       try {
+       await fs.copyFile(src, join(backupDir, basename(src)));
+       copied += 1;
+       } catch (e) {
+       if (e.code !== 'ENOENT') throw e;
+       }
+      }
+
+      settings.backup.lastBackupAt = Date.now();
+      settings.backup.backupCount = Number(settings.backup.backupCount) + 1;
+      await saveSettings();
+
+      bus.emitValidated('backup.completed', {
+       backupDir, copied, count: settings.backup.backupCount, at: settings.backup.lastBackupAt
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+       ok: true, backupDir, copied, count: settings.backup.backupCount,
+       at: settings.backup.lastBackupAt
+      }));
+      return;
+      } catch (e) {
+      bus.emitValidated('settings.error', { error: e.message, source: 'backup' });
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: e.message }));
+      return;
+      }
+     }
+
+     // POST /api/settings/restore — restore from the latest backup
+     if (sub === 'restore' && req.method === 'POST') {
+      bus.emitValidated('restore.started', { timestamp: Date.now() });
+      try {
+      let dirs = [];
+      try {
+       dirs = await listFiles(BACKUPS_ROOT);
+      } catch {
+       dirs = [];
+      }
+      const backups = dirs
+       .filter((d) => d.startsWith('backup-'))
+       .sort();
+      if (!backups.length) {
+       throw new Error('No backups found');
+      }
+      const backupDir = join(BACKUPS_ROOT, backups[backups.length - 1]);
+      const data = await atomicRead(join(backupDir, 'settings.json'), null);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+       throw new Error('Backup contains no settings');
+      }
+
+      settings = {
+       ...DEFAULT_SETTINGS,
+       ...data,
+       security: { ...DEFAULT_SETTINGS.security, ...(data.security || {}) },
+       autonomy: { ...DEFAULT_SETTINGS.autonomy, ...(data.autonomy || {}) },
+       backup: { ...DEFAULT_SETTINGS.backup, ...(data.backup || {}) }
+      };
+      await saveSettings();
+      await applySettings();
+
+      settings.backup.lastRestoreAt = Date.now();
+      await saveSettings();
+
+      bus.emitValidated('restore.completed', {
+       backupDir, at: settings.backup.lastRestoreAt
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+       ok: true, restoredFrom: backupDir, settings,
+       at: settings.backup.lastRestoreAt
+      }));
+      return;
+      } catch (e) {
+      bus.emitValidated('settings.error', { error: e.message, source: 'restore' });
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: e.message }));
+      return;
+      }
+     }
+     }
+
      // 404
      res.writeHead(404, { 'Content-Type': 'application/json' });
      res.end(JSON.stringify({ error: 'Not found' }));
- 
+
      } catch (e) {
     console.error('[NEBULA STATION] Request error:', e);
     res.writeHead(500, { 'Content-Type': 'application/json' });

@@ -42,6 +42,7 @@ import { TaskManager } from './tasks.js';
 import { DepartmentManager } from './departments.js';
 import { ApprovalQueue } from './approvals.js';
 import { NotificationsCenter } from './notifications.js';
+import { SettingsManager } from './settings.js';
 import { connect } from './events.js';
 
 const SSE_URL = 'http://localhost:8787/api/events';
@@ -101,6 +102,9 @@ async function main() {
 
   // 4j. Notifications Center panel (system + channel notifications, dismissible).
   const notifications = new NotificationsCenter({});
+
+  // 4k. System Settings panel (security, autonomy, backup/restore).
+  const settings = new SettingsManager({});
 
   // Reflect provider changes in the topbar status briefly.
   bus.on('provider.notify', (e) => { if (e.detail?.kind === 'ok') ui.notify(`provider: ${e.detail.message}`); });
@@ -189,9 +193,20 @@ async function main() {
     const n = e.detail?.notification;
     if (n) ui.notify(`dismissed: ${n.title}`);
    });
-   }
+  }
 
-  // 5. Agents (animation driven by runtime events).
+  // Topbar nav: open/close the System Settings panel.
+  const navSettings = document.getElementById('nav-settings');
+  if (navSettings) {
+   navSettings.addEventListener('click', () => { settings.toggle(); });
+   bus.on('settings.error', (e) => { ui.setStatus('error'); ui.notify(`settings: ${e.detail.error || 'error'}`); });
+   bus.on('backup.started', () => { ui.notify('backup started'); });
+   bus.on('backup.completed', () => { ui.notify('backup completed'); });
+   bus.on('restore.started', () => { ui.notify('restore started'); });
+   bus.on('restore.completed', () => { ui.notify('restore completed'); });
+  }
+
+ // 5. Agents (animation driven by runtime events).
   const agents = new Agents({ bus, world, model, ui });
   agents.assignDesks();
 
@@ -219,7 +234,7 @@ async function main() {
   });
 
   // Expose for console debugging.
-  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks, departments, approvals, notifications };
+  window.__NEBULA__ = { bus, model, world, agents, conveyors, ui, sse, layout, providers, memory, outbox, agentManagement, conversations, tasks, departments, approvals, notifications, settings };
 
   // 9. Start render loop.
   world.start();

@@ -91,7 +91,7 @@
 | T027 | Build unified Command Center dashboard | Critical | T011 | Frontend Engineer | ⚪ | Shows all metrics: agents, costs, revenue, tasks, health | — |
 | T028 | Revenue ledger (separate from spend ledger) | Critical | T017, T018 | Business Logic Engineer | ⚪ | Revenue records created on sales, USD reconciled | — |
 | T029 | Profit/expense tracking per factory | High | T028 | Business Logic Engineer | ⚪ | P&L per factory visible in Command Center | — |
-| T030 | Agent performance KPIs (tasks completed, cost/task, success rate) | High | T010 | Runtime Engineer | ⚪ | Per-agent metrics calculated and displayed | — |
+| T030 | Agent performance KPIs (tasks completed, cost/task, success rate) | High | T010 | Runtime Engineer | 🟢 | Per-agent metrics calculated and displayed | a69ab07 |
 | T031 | Business performance metrics (revenue, ROI, pipeline) | High | T028 | Business Logic Engineer | ⚪ | Factory-level metrics calculated and displayed | — |
 
 ---
@@ -218,6 +218,7 @@
 || d0f7667 | T043 | Approvals Queue — pending cards, history, grant management |
 || a62cf88 | T044 | Notifications Center — system + channel notifications, dismissible |
 || f68e0db | T047 | System Settings — security, autonomy, backup/restore |
+|| a69ab07 | T030 | Agent performance KPIs (tasks completed, cost/task, success rate) |
 
 ---
 
@@ -231,14 +232,14 @@
 | 4: Model Gateway | 4 | 4 | 0 | 0 | 0 |
 | 5: Tools & Connectors | 5 | 1 | 0 | 4 | 0 |
 | 6: Factories & Workflows | 6 | 3 | 0 | 3 | 0 |
-| 7: Command Center | 5 | 0 | 0 | 5 | 0 |
+| 7: Command Center | 5 | 1 | 0 | 4 | 0 |
 | 8: Memory & Deliverables | 5 | 5 | 0 | 0 | 0 |
 | 9: Full UI | 11 | 8 | 0 | 3 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **29** | **0** | **49** | **2** |
+| **TOTAL** | **79** | **30** | **0** | **48** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T054 (Phase 10) — Phase 9 UI tasks done as far as unblocked work goes; T042/T045/T046 blocked.
+*Updated after each task completion.* Next: T027 (Phase 7) — Command Center dashboard (unblocked, depends on T011 complete); T028/T029/T031 remain blocked on T017/T018 credentials.

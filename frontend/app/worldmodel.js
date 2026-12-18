@@ -17,7 +17,7 @@
  * furnished to do so, subject to the following conditions:
  *
  * The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
+ * all copies or substantial portions of the Software.
  *
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -55,20 +55,20 @@ export const ROOM_OBJECTS = {
   research: ['dish', 'cabinet', 'notebook'],
   engineering: ['workbench', 'cabinet', 'notebook'],
   studio: ['studio', 'cabinet', 'notebook'],
-  mess: ['jukebox', 'dish'],
-  quarters: ['computer', 'notebook'],
+  mess: ['dish', 'cabinet', 'notebook'],
+  quarters: ['computer', 'cabinet', 'notebook'],
   workshop: ['cabinet', 'notebook'],
 };
 
 /** Human-readable room names keyed by room type. */
 export const ROOM_NAMES = {
-  bridge: 'Bridge',
-  research: 'Research Bay',
-  engineering: 'Engineering Bay',
-  studio: 'Studio',
-  mess: 'Mess Hall',
-  quarters: 'Crew Quarters',
-  workshop: 'Workshop',
+  bridge: 'Command Center',
+  research: 'Research Laboratory',
+  engineering: 'Factory Bay',
+  studio: 'Creative Studio',
+  mess: 'Comms Department',
+  quarters: 'Finance/Dev Lab',
+  workshop: 'Storage/OUTBOX',
 };
 
 /** Agent lifecycle states driven by real runtime events only. */
@@ -213,7 +213,7 @@ export class WorldModel {
     if (x !== undefined) agent.x = x;
     if (y !== undefined) agent.y = y;
     if (state !== undefined) agent.state = state;
-    agent.updatedAt = Date.now();
+    agent.updateAt = Date.now();
     return true;
   }
 
@@ -285,13 +285,13 @@ export function createDefaultWorldModel() {
   const model = new WorldModel();
 
   const rooms = [
-    { id: 'bridge', type: 'bridge', name: 'Bridge', w: 12, h: 10 },
-    { id: 'research', type: 'research', name: 'Research Bay', w: 12, h: 10 },
-    { id: 'engineering', type: 'engineering', name: 'Engineering Bay', w: 12, h: 10 },
-    { id: 'studio', type: 'studio', name: 'Studio', w: 12, h: 10 },
-    { id: 'mess', type: 'mess', name: 'Mess Hall', w: 12, h: 10 },
-    { id: 'quarters', type: 'quarters', name: 'Crew Quarters', w: 12, h: 10 },
-    { id: 'workshop', type: 'workshop', name: 'Workshop', w: 12, h: 10 },
+    { id: 'bridge', type: 'bridge', name: 'Command Center', w: 12, h: 10 },
+    { id: 'research', type: 'research', name: 'Research Laboratory', w: 12, h: 10 },
+    { id: 'engineering', type: 'engineering', name: 'Factory Bay', w: 12, h: 10 },
+    { id: 'studio', type: 'studio', name: 'Creative Studio', w: 12, h: 10 },
+    { id: 'mess', type: 'mess', name: 'Comms Department', w: 12, h: 10 },
+    { id: 'quarters', type: 'quarters', name: 'Finance/Dev Lab', w: 12, h: 10 },
+    { id: 'workshop', type: 'workshop', name: 'Storage/OUTBOX', w: 12, h: 10 },
   ];
   for (const room of rooms) model.addRoom(room);
 
@@ -317,12 +317,14 @@ export function createDefaultWorldModel() {
       { instanceId: 'studio-notebook', objectType: 'notebook', x: 9, y: 3 },
     ],
     mess: [
-      { instanceId: 'mess-jukebox', objectType: 'jukebox', x: 3, y: 3 },
-      { instanceId: 'mess-dish', objectType: 'dish', x: 8, y: 3 },
+      { instanceId: 'mess-dish', objectType: 'dish', x: 3, y: 3 },
+      { instanceId: 'mess-cabinet', objectType: 'cabinet', x: 6, y: 3 },
+      { instanceId: 'mess-notebook', objectType: 'notebook', x: 9, y: 3 },
     ],
     quarters: [
       { instanceId: 'quarters-computer', objectType: 'computer', x: 3, y: 3 },
-      { instanceId: 'quarters-notebook', objectType: 'notebook', x: 8, y: 3 },
+      { instanceId: 'quarters-cabinet', objectType: 'cabinet', x: 6, y: 3 },
+      { instanceId: 'quarters-notebook', objectType: 'notebook', x: 9, y: 3 },
     ],
     workshop: [
       { instanceId: 'workshop-cabinet', objectType: 'cabinet', x: 4, y: 3 },
@@ -341,7 +343,7 @@ export function createDefaultWorldModel() {
     { id: 'agent-nova', room: 'research', x: 6, y: 6 },
     { id: 'agent-forge', room: 'engineering', x: 6, y: 6 },
     { id: 'agent-pixel', room: 'studio', x: 6, y: 6 },
-    { id: 'agent-cipher', room: 'quarters', x: 6, y: 6 },
+    { id: 'agent-cipher', room: 'mess', x: 6, y: 6 },
   ];
   for (const member of crew) model.setAgent(member.id, {
     roomId: member.room, x: member.x, y: member.y,

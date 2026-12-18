@@ -124,7 +124,7 @@ export class Agents {
     if (!agentId) return;
     const desk = this._desks.get(agentId);
     if (!desk) {
-      // Agent not yet known: place in Bridge by default.
+      // Agent not yet known: place in Command Center by default.
       this.assignDesk(agentId, { roomId: 'bridge' });
     }
     this.model.moveAgent(agentId, { state: 'awakening' });

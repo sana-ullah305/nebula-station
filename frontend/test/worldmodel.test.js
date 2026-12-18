@@ -6,7 +6,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import {
-  WorldModel, CAP_REGISTRY, ROOM_OBJECTS, createDefaultWorldModel,
+  WorldModel, CAP_REGISTRY, ROOM_OBJECTS, ROOM_NAMES, createDefaultWorldModel,
 } from '../app/worldmodel.js';
 
 describe('WorldModel', () => {
@@ -16,13 +16,27 @@ describe('WorldModel', () => {
     assert.ok(CAP_REGISTRY.orchestrator.includes('team.dispatch'));
   });
 
-  it('createDefaultWorldModel builds 7 rooms', () => {
+  it('ROOM_NAMES matches NEBULA STATION department names', () => {
+    assert.strictEqual(ROOM_NAMES.bridge, 'Command Center');
+    assert.strictEqual(ROOM_NAMES.research, 'Research Laboratory');
+    assert.strictEqual(ROOM_NAMES.engineering, 'Factory Bay');
+    assert.strictEqual(ROOM_NAMES.studio, 'Creative Studio');
+    assert.strictEqual(ROOM_NAMES.mess, 'Comms Department');
+    assert.strictEqual(ROOM_NAMES.quarters, 'Finance/Dev Lab');
+    assert.strictEqual(ROOM_NAMES.workshop, 'Storage/OUTBOX');
+  });
+
+  it('createDefaultWorldModel builds 7 rooms with correct names', () => {
     const model = createDefaultWorldModel();
     assert.strictEqual(model.rooms.length, 7);
-    const ids = model.rooms.map((r) => r.id);
-    for (const id of ['bridge', 'research', 'engineering', 'studio', 'mess', 'quarters', 'workshop']) {
-      assert.ok(ids.includes(id), `missing room ${id}`);
-    }
+    const names = model.rooms.map((r) => r.name);
+    assert.ok(names.includes('Command Center'), 'missing Command Center');
+    assert.ok(names.includes('Research Laboratory'), 'missing Research Laboratory');
+    assert.ok(names.includes('Factory Bay'), 'missing Factory Bay');
+    assert.ok(names.includes('Creative Studio'), 'missing Creative Studio');
+    assert.ok(names.includes('Comms Department'), 'missing Comms Department');
+    assert.ok(names.includes('Finance/Dev Lab'), 'missing Finance/Dev Lab');
+    assert.ok(names.includes('Storage/OUTBOX'), 'missing Storage/OUTBOX');
   });
 
   it('each room holds its key objects per the mapping table', () => {
@@ -46,6 +60,30 @@ describe('WorldModel', () => {
     assert.ok(researchCaps.includes('web'), 'research grants web');
     assert.ok(researchCaps.includes('fs'), 'research grants fs');
     assert.ok(researchCaps.includes('memory'), 'research grants memory');
+
+    const engineeringCaps = model.roomCapabilities('engineering');
+    assert.ok(engineeringCaps.includes('shell'), 'engineering grants shell');
+    assert.ok(engineeringCaps.includes('code'), 'engineering grants code');
+    assert.ok(engineeringCaps.includes('terminal'), 'engineering grants terminal');
+
+    const studioCaps = model.roomCapabilities('studio');
+    assert.ok(studioCaps.includes('image'), 'studio grants image');
+    assert.ok(studioCaps.includes('voice'), 'studio grants voice');
+    assert.ok(studioCaps.includes('resolve'), 'studio grants resolve');
+
+    const messCaps = model.roomCapabilities('mess');
+    assert.ok(messCaps.includes('web'), 'mess grants web');
+    assert.ok(messCaps.includes('fs'), 'mess grants fs');
+    assert.ok(messCaps.includes('memory'), 'mess grants memory');
+
+    const quartersCaps = model.roomCapabilities('quarters');
+    assert.ok(quartersCaps.includes('compute'), 'quarters grants compute');
+    assert.ok(quartersCaps.includes('fs'), 'quarters grants fs');
+    assert.ok(quartersCaps.includes('memory'), 'quarters grants memory');
+
+    const workshopCaps = model.roomCapabilities('workshop');
+    assert.ok(workshopCaps.includes('fs'), 'workshop grants fs');
+    assert.ok(workshopCaps.includes('memory'), 'workshop grants memory');
   });
 
   it('adding and removing objects changes capabilities', () => {
@@ -68,6 +106,11 @@ describe('WorldModel', () => {
     assert.ok(caps.includes('code'), 'engineering grants code');
     assert.deepStrictEqual(model.agentCapabilities('ghost'), [], 'unknown agent has no caps');
     assert.deepStrictEqual(model.agentCapabilities('no-such-agent'), []);
+
+    // Test CIPHER at Comms Department (mess)
+    const cipherCaps = model.agentCapabilities('agent-cipher');
+    assert.ok(cipherCaps.includes('web'), 'CIPHER at Comms grants web');
+    assert.ok(cipherCaps.includes('fs'), 'CIPHER at Comms grants fs');
   });
 
   it('allCapabilities aggregates across rooms', () => {
@@ -75,7 +118,10 @@ describe('WorldModel', () => {
     const all = model.allCapabilities();
     assert.ok(all.includes('web'), 'web somewhere on station');
     assert.ok(all.includes('image'), 'studio image somewhere');
-    assert.ok(all.includes('spotify'), 'mess spotify somewhere');
+    assert.ok(all.includes('compute'), 'compute somewhere');
+    assert.ok(all.includes('team.dispatch'), 'team.dispatch somewhere');
+    assert.ok(all.includes('shell'), 'shell somewhere');
+    assert.ok(all.includes('fs'), 'fs somewhere');
   });
 
   it('doors connect rooms', () => {
@@ -86,5 +132,14 @@ describe('WorldModel', () => {
     assert.strictEqual(model.doors.length, 1);
     assert.deepStrictEqual(model.doorsForRoom('a').length, 1);
     assert.deepStrictEqual(model.doorsForRoom('b').length, 1);
+  });
+
+  it('agent desk assignments match departments', () => {
+    const model = createDefaultWorldModel();
+    assert.strictEqual(model.getAgent('agent-ultrod').roomId, 'bridge', 'ULTROD at Command Center');
+    assert.strictEqual(model.getAgent('agent-nova').roomId, 'research', 'NOVA at Research Laboratory');
+    assert.strictEqual(model.getAgent('agent-forge').roomId, 'engineering', 'FORGE at Factory Bay');
+    assert.strictEqual(model.getAgent('agent-pixel').roomId, 'studio', 'PIXEL at Creative Studio');
+    assert.strictEqual(model.getAgent('agent-cipher').roomId, 'mess', 'CIPHER at Comms Department');
   });
 });

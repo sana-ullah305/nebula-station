@@ -24,6 +24,7 @@ import { createMemCore } from './memcore.js';
 import { createConcurrencyGate, createRunTable } from './concurrency.js';
 import { resolveTools, createCapGate, attenuate } from './capability/resolve.js';
 import { atomicRead, atomicWrite, ensureDir } from './persistence.js';
+import { createFactoryStore } from './factory-store.js';
 import { runAgentLoop } from './loop.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -43,6 +44,7 @@ let workspaceLease = null;
 let transcriptStore = null;
 let concurrencyGate = null;
 let runTable = null;
+let factoryStore = null;
 
 // Provider management state (configured providers + health/models cache)
 let providerConfigs = new Map();
@@ -190,6 +192,10 @@ async function initialize() {
   // Load agent roster
   await loadAgentRoster();
   
+  // Initialize factory store (WORKSPACES/factories.json)
+  factoryStore = createFactoryStore({ workspacesRoot: WORKSPACES_ROOT, agentRoster });
+  await factoryStore.load();
+  
   // Initialize tool registry
   toolRegistry = makeRegistry({
     clamp: { perResultPercent: 0.15, perTurnPercent: 0.30, perResultFloor: 8000, perTurnFloor: 16000 }
@@ -328,6 +334,13 @@ function buildCapCtx(agent, station) {
   };
 }
 
+// Read request body as string
+async function readBody(req) {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  return body;
+}
+
 // API handler
 async function handleRequest(req, res) {
   const url = new URL(req.url, `http://localhost:8787`);
@@ -335,7 +348,7 @@ async function handleRequest(req, res) {
   
   // CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   
   if (req.method === 'OPTIONS') {
@@ -601,6 +614,84 @@ async function handleRequest(req, res) {
       providerConfigs.delete(id);
       await saveProviders();
       bus.emitValidated(UBUS_EVENTS['provider.fallback'], { provider: '', id, action: 'deleted' });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+     }
+    }
+
+    // Factory management API: GET/POST /api/factories, GET/PUT/DELETE /api/factories/:id
+    const factoryMatch = path.match(/^\/api\/factories(?:\/(.*))?$/);
+    if (factoryMatch) {
+     const tail = factoryMatch[1];
+     const id = tail ? tail.split('/')[0] : undefined;
+
+     // GET /api/factories — list factories (optional ?type=, ?status=, ?owner=, ?agentId=)
+     if (req.method === 'GET' && !id) {
+      const filters = {};
+      if (url.searchParams.get('type')) filters.type = url.searchParams.get('type');
+      if (url.searchParams.get('status')) filters.status = url.searchParams.get('status');
+      if (url.searchParams.get('owner')) filters.owner = url.searchParams.get('owner');
+      if (url.searchParams.get('agentId')) filters.agentId = url.searchParams.get('agentId');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ factories: factoryStore.list(filters) }));
+      return;
+     }
+
+     // POST /api/factories — create a new factory
+     if (req.method === 'POST' && !id) {
+      const body = JSON.parse(await readBody(req) || '{}');
+      try {
+       const factory = await factoryStore.create(body);
+       res.writeHead(201, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ factory }));
+      } catch (e) {
+       res.writeHead(400, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: e.message }));
+      }
+      return;
+     }
+
+     // GET /api/factories/:id — get a factory
+     if (req.method === 'GET' && id) {
+      const factory = factoryStore.get(id);
+      if (!factory) {
+       res.writeHead(404, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Factory not found' }));
+       return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ factory }));
+      return;
+     }
+
+     // PUT /api/factories/:id — update a factory
+     if (req.method === 'PUT' && id) {
+      const body = JSON.parse(await readBody(req) || '{}');
+      try {
+       const updated = await factoryStore.update(id, body);
+       if (!updated) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Factory not found' }));
+        return;
+       }
+       res.writeHead(200, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ factory: updated }));
+      } catch (e) {
+       res.writeHead(400, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: e.message }));
+      }
+      return;
+     }
+
+     // DELETE /api/factories/:id — delete a factory
+     if (req.method === 'DELETE' && id) {
+      const ok = await factoryStore.delete(id);
+      if (!ok) {
+       res.writeHead(404, { 'Content-Type': 'application/json' });
+       res.end(JSON.stringify({ error: 'Factory not found' }));
+       return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
       return;

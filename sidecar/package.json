@@ -1,0 +1,17 @@
+{
+  "name": "nebula-station-sidecar",
+  "version": "0.1.0",
+  "description": "NEBULA STATION Agent Runtime Sidecar",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "test:fast": "node --test test/fast/*.test.js",
+    "test": "node --test test/**/*.test.js"
+  },
+  "keywords": ["agent", "runtime", "ai", "nebula-station"],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

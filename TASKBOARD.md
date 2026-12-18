@@ -88,7 +88,7 @@
 
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
-| T027 | Build unified Command Center dashboard | Critical | T011 | Frontend Engineer | ⚪ | Shows all metrics: agents, costs, revenue, tasks, health | — |
+| T027 | Build unified Command Center dashboard | Critical | T011 | Frontend Engineer | 🟢 | Shows all metrics: agents, costs, revenue, tasks, health | c8b9390 |
 | T028 | Revenue ledger (separate from spend ledger) | Critical | T017, T018 | Business Logic Engineer | ⚪ | Revenue records created on sales, USD reconciled | — |
 | T029 | Profit/expense tracking per factory | High | T028 | Business Logic Engineer | ⚪ | P&L per factory visible in Command Center | — |
 | T030 | Agent performance KPIs (tasks completed, cost/task, success rate) | High | T010 | Runtime Engineer | 🟢 | Per-agent metrics calculated and displayed | a69ab07 |
@@ -219,6 +219,7 @@
 || a62cf88 | T044 | Notifications Center — system + channel notifications, dismissible |
 || f68e0db | T047 | System Settings — security, autonomy, backup/restore |
 || a69ab07 | T030 | Agent performance KPIs (tasks completed, cost/task, success rate) |
+|| c8b9390 | T027 | Build unified Command Center dashboard |
 
 ---
 
@@ -232,14 +233,14 @@
 | 4: Model Gateway | 4 | 4 | 0 | 0 | 0 |
 | 5: Tools & Connectors | 5 | 1 | 0 | 4 | 0 |
 | 6: Factories & Workflows | 6 | 3 | 0 | 3 | 0 |
-| 7: Command Center | 5 | 1 | 0 | 4 | 0 |
+| 7: Command Center | 5 | 2 | 0 | 3 | 0 |
 | 8: Memory & Deliverables | 5 | 5 | 0 | 0 | 0 |
 | 9: Full UI | 11 | 8 | 0 | 3 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **30** | **0** | **48** | **2** |
+| **TOTAL** | **79** | **31** | **0** | **47** | **2** |
 
 ---
 
-*Updated after each task completion.* Next: T027 (Phase 7) — Command Center dashboard (unblocked, depends on T011 complete); T028/T029/T031 remain blocked on T017/T018 credentials.
+*Updated after each task completion.* T027 complete — all completable tasks in Phases 4-9 are now done; remaining tasks are blocked (T017-T019, T022-T023, T026, T028-T029, T031, T042, T045-T046, T048+ await integrations/credentials).

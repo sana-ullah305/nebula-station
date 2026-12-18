@@ -79,7 +79,7 @@
 | T022 | Build E-Commerce Factory workflow (8 stages) | Critical | T021, T017, T018 | Business Logic Engineer | ⚪ | Research→Publish→Analyze runs end-to-end | — |
 | T023 | Build Freelance Factory workflow (8 stages) | Critical | T021, T019 | Business Logic Engineer | ⚪ | Lead→Support runs end-to-end | — |
 | T024 | Build Content Factory workflow (7 stages) | Critical | T021 | Business Logic Engineer | 🟢 | Research→Analytics runs end-to-end | 42b5a39 |
-| T025 | Build Software Factory workflow (8 stages) | Critical | T021 | Business Logic Engineer | 🟢 | Requirements→Deploy runs end-to-end | 2572f04 |
+| T025 | Build Software Factory workflow (8 stages) | Critical | T021 | Business Logic Engineer | 🟢 | Requirements→Deploy runs end-to-end | c58be3a |
 | T026 | Visual workflow builder (Canvas-based node editor) | High | T022-T025 | Frontend Engineer | ⚪ | Drag-drop nodes, connect, save, execute | — |
 
 ---
@@ -204,7 +204,7 @@
 | bc58997 | T016 | Adopt 14 tool families + MCP manager |
 | 45892a1 | T021 | Implement Factory domain model + persistence |
 | 42b5a39 | T024 | Build Content Factory workflow (7 stages) |
-| 2572f04 | T025 | Build Software Factory workflow (8 stages) |
+| c58be3a | T025 | Build Software Factory workflow (8 stages) |
 
 ---
 

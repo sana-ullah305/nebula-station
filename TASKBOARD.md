@@ -21,9 +21,9 @@
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
 | T001 | Create private GitHub repo `nebula-station`, init Git, push initial structure | Critical | GH auth | Supervisor | 🟢 | Repo exists, private, `main` branch protected, CI workflow added | afe840c |
-| T002 | Fork StarNet as `vendor/starnet` subtree, verify license compliance | Critical | T001 | Supervisor | ⚪ | Subtree at `vendor/starnet`, MIT license retained, brand files excluded | — |
+| T002 | Fork StarNet as `vendor/starnet` subtree, verify license compliance | Critical | T001 | Supervisor | 🔴 | Subtree at `vendor/starnet`, MIT license retained, brand files excluded | — |
 | T003 | Set up GitHub Actions CI: build, lint, typecheck, test:fast, security | Critical | T001 | Supervisor | 🟢 | CI passes on `main`, required status checks configured | (this commit) |
-| T004 | Configure branch protection + required status checks on GitHub | Critical | T003 | Supervisor | ⚪ | Branch protection enabled, CI required, no bypass | — |
+| T004 | Configure branch protection + required status checks on GitHub | Critical | T003 | Supervisor | 🔴 | Branch protection enabled, CI required, no bypass (requires GitHub Pro) | — |
 
 ---
 
@@ -216,7 +216,7 @@
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
 | 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **2** | **0** | **77** | **0** |
+| **TOTAL** | **79** | **2** | **0** | **75** | **2** |
 
 ---
 

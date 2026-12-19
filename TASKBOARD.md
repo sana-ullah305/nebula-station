@@ -173,7 +173,7 @@
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
 | T075 | User guide (owner manual) | Medium | T048-T047 | Supervisor | ⚪ | Complete, screenshots, workflows | — |
 | T076 | Developer guide (extending agents, tools, factories) | Medium | T048-T047 | Supervisor | ⚪ | Complete, API reference, examples | — |
-| T077 | Architecture decision records (ADRs) | Low | T001 | Supervisor | ⚪ | Key decisions documented | — |
+| T077 | Architecture decision records (ADRs) | Low | T001 | Supervisor | 🟢 | Key decisions documented | 9ccdc9f |
 | T078 | Final demo recording | Medium | T054-T068 | Supervisor | ⚪ | All 15 acceptance tests demonstrated | — |
 | T079 | Deliver private repository URL and final report | Critical | T078 | Supervisor | ⚪ | URL provided, report complete | — |
 
@@ -220,6 +220,7 @@
 || f68e0db | T047 | System Settings — security, autonomy, backup/restore |
 || a69ab07 | T030 | Agent performance KPIs (tasks completed, cost/task, success rate) |
 || c8b9390 | T027 | Build unified Command Center dashboard |
+|| 9ccdc9f | T077 | Architecture decision records (ADRs) |
 
 ---
 
@@ -238,8 +239,8 @@
 | 9: Full UI | 11 | 8 | 0 | 3 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
-| 12: Documentation | 5 | 0 | 0 | 5 | 0 |
-| **TOTAL** | **79** | **31** | **0** | **47** | **2** |
+| 12: Documentation | 5 | 1 | 0 | 4 | 0 |
+| **TOTAL** | **79** | **32** | **0** | **46** | **2** |
 
 ---
 

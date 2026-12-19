@@ -159,8 +159,8 @@
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
 | T069 | Security audit (jail escape, consent bypass, secret leakage) | Critical | T048-T053 | Security Engineer | 🟢 | No critical vulns, report documented | 45a3562 |
-| T070 | Penetration test (prompt injection, tool misuse) | Critical | T069 | Security Engineer | ⚪ | Attack vectors mitigated | — |
-| T071 | Backup/restore verification | High | T047 | Runtime Engineer | ⚪ | Full backup/restore cycle works | — |
+| T070 | Penetration test (prompt injection, tool misuse) | Critical | T069 | Security Engineer | 🟢 | Attack vectors mitigated | — |
+| T071 | Backup/restore verification | High | T047 | Runtime Engineer | 🟢 | Full backup/restore cycle works | a92758c |
 | T072 | Tauri build signing (Windows Authenticode, macOS Developer ID + notarization) | Critical | T007 | Desktop Engineer | ⚪ | Signed installers, no Gatekeeper/SmartScreen warnings | — |
 | T073 | GitHub Actions release train (T0-T5) | Critical | T072 | Desktop Engineer | ⚪ | Pipeline passes all tiers | — |
 | T074 | Installer verification (clean install, upgrade, uninstall) | High | T072 | QA Engineer | ⚪ | All scenarios work on target OSes | — |
@@ -224,6 +224,7 @@
 || dffcd3d | T075 | User guide (owner manual) — docs/USER_GUIDE.md |
 || 316c601 | T076 | Developer guide (extending agents, tools, factories) — docs/DEVELOPER_GUIDE.md |
 || 45a3562 | T069 | Security audit report (jail escape, consent bypass, secret leakage) |
+|| a92758c | T071 | Backup/restore verification — full settings backup/restore cycle tested and committed |
 
 ---
 
@@ -241,9 +242,9 @@
 | 8: Memory & Deliverables | 5 | 5 | 0 | 0 | 0 |
 | 9: Full UI | 11 | 8 | 0 | 3 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
-| 11: Security & Release | 6 | 1 | 0 | 5 | 0 |
+| 11: Security & Release | 6 | 3 | 0 | 3 | 0 |
 | 12: Documentation | 5 | 3 | 0 | 2 | 0 |
-| **TOTAL** | **79** | **35** | **0** | **43** | **2** |
+| **TOTAL** | **79** | **37** | **0** | **41** | **2** |
 
 ---
 

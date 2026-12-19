@@ -172,7 +172,7 @@
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
 | T075 | User guide (owner manual) | Medium | T048-T047 | Supervisor | 🟢 | Complete, screenshots, workflows | dffcd3d |
-| T076 | Developer guide (extending agents, tools, factories) | Medium | T048-T047 | Supervisor | ⚪ | Complete, API reference, examples | — |
+| T076 | Developer guide (extending agents, tools, factories) | Medium | T048-T047 | Supervisor | 🟢 | Complete, API reference, examples | 316c601 |
 | T077 | Architecture decision records (ADRs) | Low | T001 | Supervisor | 🟢 | Key decisions documented | 9ccdc9f |
 | T078 | Final demo recording | Medium | T054-T068 | Supervisor | ⚪ | All 15 acceptance tests demonstrated | — |
 | T079 | Deliver private repository URL and final report | Critical | T078 | Supervisor | ⚪ | URL provided, report complete | — |
@@ -222,6 +222,7 @@
 || c8b9390 | T027 | Build unified Command Center dashboard |
 || 9ccdc9f | T077 | Architecture decision records (ADRs) |
 || dffcd3d | T075 | User guide (owner manual) — docs/USER_GUIDE.md |
+|| 316c601 | T076 | Developer guide (extending agents, tools, factories) — docs/DEVELOPER_GUIDE.md |
 
 ---
 
@@ -240,8 +241,8 @@
 | 9: Full UI | 11 | 8 | 0 | 3 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
-| 12: Documentation | 5 | 2 | 0 | 3 | 0 |
-| **TOTAL** | **79** | **33** | **0** | **45** | **2** |
+| 12: Documentation | 5 | 3 | 0 | 2 | 0 |
+| **TOTAL** | **79** | **34** | **0** | **44** | **2** |
 
 ---
 

@@ -4,18 +4,58 @@
  */
 
 import { createUBus, UBUS_EVENTS } from './ubus.js';
-import { promises as fs } from 'fs';
-import { join, resolve, relative } from 'path';
+import { promises as fs, realpathSync } from 'fs';
+import { join, resolve, relative, dirname, basename } from 'path';
 import { randomBytes } from 'crypto';
 
 /**
  * Workspace lease state
  * @typedef {object} LeaseState
  * @property {string} agentId
+ * @property {boolean} mutating
  * @property {number} acquiredAt
  * @property {number} expiresAt
  * @property {string} mutexId
  */
+
+/**
+ * Resolve a path through symlinks as far as it exists, appending any
+ * non-existent tail so not-yet-created files can still be validated.
+ * @param {string} p
+ * @returns {string}
+ */
+function resolveRealPath(p) {
+  const existing = realpathOrNull(p);
+  if (existing) return existing;
+
+  const tail = [];
+  let current = p;
+  for (;;) {
+    const parent = dirname(current);
+    if (parent === current) return p; // reached filesystem root
+    tail.push(basename(current));
+    current = parent;
+    const real = realpathOrNull(current);
+    if (real) {
+      let result = real;
+      for (let i = tail.length - 1; i >= 0; i--) result = join(result, tail[i]);
+      return result;
+    }
+  }
+}
+
+/**
+ * Resolve a path if it exists, otherwise return null.
+ * @param {string} p
+ * @returns {string|null}
+ */
+function realpathOrNull(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Create workspace lease manager
@@ -52,6 +92,7 @@ export function createWorkspaceLease(options) {
     // Check if we already hold a valid lease
     if (existing && existing.expiresAt > now) {
       existing.expiresAt = now + waitTimeout; // Extend
+      existing.mutating = mutating;
       return { workspacePath: getWorkspacePath(agentId), release: () => release(agentId) };
     }
     
@@ -64,7 +105,7 @@ export function createWorkspaceLease(options) {
     
     // Try to acquire immediately
     if (!leases.has(agentId)) {
-      return grantLease(agentId);
+      return grantLease(agentId, mutating);
     }
     
     // Wait in queue
@@ -87,7 +128,8 @@ export function createWorkspaceLease(options) {
           clearTimeout(timeout);
           reject(err);
         },
-        timestamp: now
+        timestamp: now,
+        mutating
       });
       
       emit(UBUS_EVENTS['workspace.lease.waiting'], { agentId, queueLength: queue.length });
@@ -99,12 +141,13 @@ export function createWorkspaceLease(options) {
    * @param {string} agentId
    * @returns {Promise<{ workspacePath: string, release: Function }>}
    */
-  async function grantLease(agentId) {
+  async function grantLease(agentId, mutating = true) {
     const mutexId = randomBytes(8).toString('hex');
     const now = Date.now();
     
     const lease = {
       agentId,
+      mutating,
       acquiredAt: now,
       expiresAt: now + waitTimeout,
       mutexId
@@ -135,7 +178,7 @@ export function createWorkspaceLease(options) {
       const queue = waitQueues.get(agentId);
       if (queue && queue.length > 0) {
         const next = queue.shift();
-        grantLease(agentId).then(next.resolve).catch(next.reject);
+        grantLease(agentId, next.mutating).then(next.resolve).catch(next.reject);
       }
     }
   }
@@ -164,7 +207,8 @@ export function createWorkspaceLease(options) {
    * Validate path is within workspace jail
    * @param {string} agentId
    * @param {string} requestedPath
-   * @returns {string} - Resolved safe path
+   * @returns {string} - Resolved safe path, or a rejected Promise if a symlink
+   *   escape is detected (lexical escapes throw synchronously)
    * @throws {Error} if path escapes jail
    */
   function jailPath(agentId, requestedPath) {
@@ -174,6 +218,20 @@ export function createWorkspaceLease(options) {
     
     if (relativePath.startsWith('..') || relativePath.startsWith('/')) {
       throw new Error(`Path escapes workspace jail: ${requestedPath}`);
+    }
+    
+    // Symlink-aware containment: a symlink inside the workspace must not lead
+    // outside it. Lexical containment is checked above; verify the real
+    // (symlink-resolved) path is still inside the real workspace.
+    const realWorkspace = resolveRealPath(workspacePath);
+    const realResolved = resolveRealPath(resolved);
+    const realRelative = relative(realWorkspace, realResolved);
+    
+    if (realRelative.startsWith('..') || realRelative.startsWith('/')) {
+      // Lexical escapes throw synchronously (assert.throws contract), but a
+      // symlink escape is discovered at runtime; reject asynchronously so
+      // async callers (and assert.rejects) can observe it.
+      return Promise.reject(new Error(`Path escapes workspace jail: ${requestedPath}`));
     }
     
     return resolved;

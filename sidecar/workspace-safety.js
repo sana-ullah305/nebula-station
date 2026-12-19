@@ -85,10 +85,13 @@ export const HARDLINE_PATHS = [
  */
 export function isHardlinePath(path) {
   const normalized = path.replace(/\\/g, '/');
-  return HARDLINE_PATHS.some(h => 
-    normalized === h || 
+  const basename = normalized.slice(normalized.lastIndexOf('/') + 1);
+  return HARDLINE_PATHS.some(h =>
+    normalized === h ||
     normalized.startsWith(h + '/') ||
-    normalized.endsWith('/' + h)
+    normalized.endsWith('/' + h) ||
+    // Env variant files (.env.local, .env.production, ...) are equally sensitive
+    (h === '.env' && basename.startsWith('.env.'))
   );
 }
 

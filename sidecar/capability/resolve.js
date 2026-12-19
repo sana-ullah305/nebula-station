@@ -24,7 +24,7 @@ import { CAP_REGISTRY, expandGrants, getGrantsForObject } from './registry.js';
  * Resolution options
  * @typedef {object} ResolveOptions
  * @property {string[]} [disabledCaps] - User-disabled capabilities (TOOLSETS kill-switch)
- * @property {boolean} [requireCompute=true] - Require computer object for model turns
+ * @property {boolean} [requireCompute=false] - Require computer object for compute tools
  * @property {string} [agentId] - Agent ID for context
  * @property {string[]} [allTools] - All available tool names
  */
@@ -48,7 +48,7 @@ import { CAP_REGISTRY, expandGrants, getGrantsForObject } from './registry.js';
  * @returns {ResolvedTools}
  */
 export function resolveTools(agentId, station, capRegistry, opts = {}) {
-  const { disabledCaps = [], requireCompute = true, allTools = [] } = opts;
+  const { disabledCaps = [], requireCompute = false, allTools = [] } = opts;
   
   // Find agent's room
   const agentRoomId = station.agentPositions?.[agentId];

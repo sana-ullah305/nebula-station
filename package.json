@@ -1,0 +1,10 @@
+{
+  "name": "nebula-station",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NEBULA STATION — Agent Runtime",
+  "scripts": {
+    "start": "cd sidecar && node index.js",
+    "test": "cd sidecar && npm run test"
+  }
+}

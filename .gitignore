@@ -1,0 +1,13 @@
+agent.roster.json.bak
+conversations.json.bak
+deliverables.library.json.bak
+metrics-runs.json.bak
+nightshift.state.json.bak
+notifications.json.bak
+providers.json.bak
+revenue.library.json.bak
+settings.json.bak
+frontend/index.html.bak
+*.bak
+content-output/
+transcripts/

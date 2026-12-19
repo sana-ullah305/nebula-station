@@ -115,7 +115,7 @@ jobs:
         working-directory: ./sidecar
 
       - name: Run security tests
-        run: node --test test/security/*.test.js
+        run: node --test test/security/*.test.js test/fast/*.test.js
         timeout-minutes: 10
 
   performance-tests:

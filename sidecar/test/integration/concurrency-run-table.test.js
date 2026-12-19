@@ -53,11 +53,13 @@ describe('Concurrency Gate + Run Table Integration', () => {
 
   it('should enforce per-agent limit', async () => {
     const { release } = await gate.acquire('agent-2');
-    
+    const { release: release2 } = await gate.acquire('agent-2');
+
     assert.strictEqual(gate.canAcquire('agent-2'), false);
     assert.strictEqual(gate.canAcquire('agent-3'), true);
-    
+
     release();
+    release2();
   });
 
   it('should enforce global limit', async () => {
@@ -200,7 +202,9 @@ describe('Concurrency Gate + Run Table Integration', () => {
     await gate.acquire('agent-b');
     assert.strictEqual(gate.canAcquire('agent-b'), false);
     
-    // Global: 5 slots used, 0 remaining
+    // 4 slots used so far (2 per agent). Acquire one more to reach global max 5
+    await gate.acquire('agent-c');
     assert.strictEqual(gate.canAcquire('agent-c'), false);
+    assert.strictEqual(gate.canAcquire('agent-d'), false);
   });
 });

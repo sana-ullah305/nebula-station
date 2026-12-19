@@ -20,7 +20,11 @@ describe('Workspace Lease + FS Jail Integration', () => {
   });
 
   after(async () => {
-    // Cleanup
+    // Cleanup: remove all test workspaces and symlinks
+    try {
+      const fs = await import('fs/promises');
+      await fs.rm(testRoot, { recursive: true, force: true });
+    } catch {}
   });
 
   it('should acquire exclusive lease for mutating operations', async () => {

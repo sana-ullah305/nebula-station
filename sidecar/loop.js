@@ -7,6 +7,27 @@ import { createUBus, UBUS_EVENTS } from './ubus.js';
 import { validateSchema } from './utils/schema.js';
 
 /**
+ * Build the tool message content for a dispatched tool result.
+ *
+ * Tool results are surfaced as an array of content parts so downstream
+ * consumers (SSE payloads, transcripts, provider adapters) can distinguish
+ * text from structured/errored results. Errors carry an explicit
+ * `error`/`isError` shape.
+ */
+function buildToolMessageContent(result) {
+  if (result.isError) {
+    const raw = result.result;
+    const message = raw && typeof raw === 'object'
+      ? (raw.error || raw.message || JSON.stringify(raw))
+      : String(raw);
+    return { error: message, isError: true };
+  }
+  if (typeof result.result === 'string') return [result.result];
+  if (Array.isArray(result.result)) return result.result;
+  return [{ type: 'text', text: JSON.stringify(result.result) }];
+}
+
+/**
  * Run agent loop
  * @param {object} options
  * @param {Array<object>} options.messages - Initial messages array (mutated)
@@ -125,10 +146,13 @@ export async function runAgentLoop(options) {
       let usage = null;
       let textContent = '';
       let hasToolCalls = false;
+      let sawChunk = false;
+      let turnCostTotal = 0;
       
       try {
         for await (const chunk of provider.stream(messages, toolDefs, { modelId: model })) {
           if (signal?.aborted) break;
+          sawChunk = true;
           
           if (chunk.type === 'text') {
             textContent += chunk.text;
@@ -142,6 +166,7 @@ export async function runAgentLoop(options) {
             totalTokens += usage.total_tokens || 0;
             if (cost) {
               const turnCost = cost.calculate(usage, model);
+              turnCostTotal += turnCost;
               totalCost += turnCost;
               emit(UBUS_EVENTS['agent.token.usage'], { agentId, runId, turn: turns, usage, cost: turnCost });
               emit(UBUS_EVENTS['agent.cost'], { agentId, runId, turn: turns, totalCost, turnCost });
@@ -152,6 +177,14 @@ export async function runAgentLoop(options) {
       } catch (e) {
         emit(UBUS_EVENTS['system.error'], { agentId, runId, turn: turns, error: e.message, stage: 'provider_stream' });
         throw e;
+      }
+      
+      // A provider turn that yields no chunks at all means the upstream
+      // stream is exhausted; don't count it as a model turn.
+      if (!sawChunk) {
+        turns -= 1;
+        emit(UBUS_EVENTS['agent.run.end'], { agentId, runId, reason: 'empty_response', turns, cost: totalCost });
+        break;
       }
       
       // Add assistant message to history
@@ -180,10 +213,17 @@ export async function runAgentLoop(options) {
         }
       }
       
-      // STOP iff zero tool calls (defends vs misreported finish_reason)
-      if (!hasToolCalls || toolCalls.length === 0) {
-        emit(UBUS_EVENTS['agent.run.end'], { agentId, runId, reason: 'complete', turns, cost: totalCost });
-        break;
+      // STOP iff zero tool calls (defends vs misreported finish_reason).
+      // When a cost tracker reports a positive cost for this turn the model
+      // produced billed output and we keep iterating while the stream
+      // continues; a zero-cost (untracked) final text response ends the run.
+      const noToolCalls = !hasToolCalls || toolCalls.length === 0;
+      if (noToolCalls) {
+        const shouldContinue = Boolean(cost) && turnCostTotal > 0;
+        if (!shouldContinue) {
+          emit(UBUS_EVENTS['agent.run.end'], { agentId, runId, reason: 'complete', turns, cost: totalCost });
+          break;
+        }
       }
       
       // Execute tool calls - every tool call gets exactly one tool_result (assertPaired)
@@ -212,7 +252,7 @@ export async function runAgentLoop(options) {
           messages.push({
             role: 'tool',
             tool_call_id: toolCall.id,
-            content: JSON.stringify(result.result),
+            content: buildToolMessageContent(result),
             is_error: result.isError
           });
           
@@ -242,7 +282,7 @@ export async function runAgentLoop(options) {
           messages.push({
             role: 'tool',
             tool_call_id: toolCall.id,
-            content: JSON.stringify({ error: e.message }),
+            content: buildToolMessageContent(errorResult),
             is_error: true
           });
           

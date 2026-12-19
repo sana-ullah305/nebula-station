@@ -5,6 +5,42 @@
 
 import { LLMProvider } from './base-provider.js';
 
+/**
+ * Iterate a fetch response body, supporting both WHATWG ReadableStreams
+ * (response.body.getReader()) and plain async iterables (e.g. mocked or
+ * alternate fetch implementations that expose an async generator as body).
+ */
+async function* iterateResponseBody(response) {
+  const body = response.body;
+  if (!body) throw new Error('No response body');
+
+  if (typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        yield value;
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+    return;
+  }
+
+  if (typeof body[Symbol.asyncIterator] === 'function') {
+    for await (const chunk of body) yield chunk;
+    return;
+  }
+
+  if (typeof body === 'string') {
+    yield new TextEncoder().encode(body);
+    return;
+  }
+
+  throw new Error('No response body');
+}
+
 export class OpenRouterProvider extends LLMProvider {
   constructor(options = {}) {
     super();
@@ -78,19 +114,13 @@ export class OpenRouterProvider extends LLMProvider {
             retries++;
             continue;
           }
-          yield { type: 'error', error: err };
-          return;
+          throw err;
         }
-
-        const reader = response.body?.getReader();
-        if (!reader) throw new Error('No response body');
 
         const decoder = new TextDecoder();
         let buffer = '', currentToolCall = null, finalUsage = null, usageReceived = false;
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+        for await (const value of iterateResponseBody(response)) {
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split('\n');
           buffer = lines.pop() || '';
@@ -156,6 +186,10 @@ export class OpenRouterProvider extends LLMProvider {
           retries++;
           continue;
         }
+        // HTTP errors (including 4xx) propagate so callers can handle them;
+        // transient 5xx are retried above. Non-HTTP stream failures still
+        // surface as an error chunk.
+        if (error.status) throw error;
         yield { type: 'error', error };
         return;
       }

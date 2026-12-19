@@ -20,7 +20,7 @@ import { OllamaProvider } from './ollama.js';
 /**
  * Provider configuration
  */
-export function selectProvider(config) {
+export async function selectProvider(config) {
   const {
     provider,
     key,
@@ -75,15 +75,18 @@ export function selectProvider(config) {
 /**
  * Create provider with fallback chain
  */
-export function selectProviderWithFallback(config) {
+export async function selectProviderWithFallback(config) {
   const { provider, fallbackChain: fbChain, ...rest } = config;
-  const primary = selectProvider({ ...rest, provider });
+  const primary = await selectProvider({ ...rest, provider });
   
   if (!fbChain || fbChain.length === 0) {
     return primary;
   }
 
-  const fallbacks = fbChain.map(fbConfig => selectProvider({ ...rest, ...fbConfig }));
+  const fallbacks = [];
+  for (const fbConfig of fbChain) {
+    fallbacks.push(await selectProvider({ ...rest, ...fbConfig }));
+  }
   
   return {
     async *stream(messages, tools, options) {

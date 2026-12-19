@@ -171,7 +171,7 @@
 
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
-| T075 | User guide (owner manual) | Medium | T048-T047 | Supervisor | ⚪ | Complete, screenshots, workflows | — |
+| T075 | User guide (owner manual) | Medium | T048-T047 | Supervisor | 🟢 | Complete, screenshots, workflows | dffcd3d |
 | T076 | Developer guide (extending agents, tools, factories) | Medium | T048-T047 | Supervisor | ⚪ | Complete, API reference, examples | — |
 | T077 | Architecture decision records (ADRs) | Low | T001 | Supervisor | 🟢 | Key decisions documented | 9ccdc9f |
 | T078 | Final demo recording | Medium | T054-T068 | Supervisor | ⚪ | All 15 acceptance tests demonstrated | — |
@@ -221,6 +221,7 @@
 || a69ab07 | T030 | Agent performance KPIs (tasks completed, cost/task, success rate) |
 || c8b9390 | T027 | Build unified Command Center dashboard |
 || 9ccdc9f | T077 | Architecture decision records (ADRs) |
+|| dffcd3d | T075 | User guide (owner manual) — docs/USER_GUIDE.md |
 
 ---
 
@@ -239,8 +240,8 @@
 | 9: Full UI | 11 | 8 | 0 | 3 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
-| 12: Documentation | 5 | 1 | 0 | 4 | 0 |
-| **TOTAL** | **79** | **32** | **0** | **46** | **2** |
+| 12: Documentation | 5 | 2 | 0 | 3 | 0 |
+| **TOTAL** | **79** | **33** | **0** | **45** | **2** |
 
 ---
 

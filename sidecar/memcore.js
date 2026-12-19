@@ -42,7 +42,7 @@ export const MEMORY_KINDS = {
  * @property {boolean} confirmation - User confirmed
  * @property {string} [statedBy] - Agent ID
  * @property {number} distrust - Distrust counter
- * @property {Array<{trust: number, timestamp: number, reason: string}>} history
+ * @property {Array<{trust: number, timestamp: number, reason: string, delta: number}>} history
  * @property {string} [restoredFrom]
  */
 
@@ -288,7 +288,12 @@ export function createMemCore(options) {
     // Handle trust delta
     if (updates.trustDelta !== undefined) {
       const newTrust = nextTrust(record.trust, updates.trustDelta);
-      record.history.push({ trust: newTrust, timestamp: now, reason: updates.trustReason || 'feedback' });
+      record.history.push({
+        trust: newTrust,
+        timestamp: now,
+        reason: updates.trustReason || 'feedback',
+        delta: updates.trustDelta
+      });
       record.trust = newTrust;
       trustChanged = true;
     }
@@ -333,12 +338,13 @@ export function createMemCore(options) {
    * @returns {Promise<MemoryRecord[]>}
    */
   async function search(options = {}, { agentId: ctxAgentId } = {}) {
-    const { query, kind, scope, minTrust = 0, limit = 50 } = options;
+    const { query, kind, scope, origin, minTrust = 0, limit = 50 } = options;
     const caller = effectiveAgentId(ctxAgentId);
     let results = Array.from(records.values()).filter(r => scopeCheckRead(r, caller));
     
     if (kind) results = results.filter(r => r.kind === kind);
     if (scope) results = results.filter(r => r.scope === scope);
+    if (origin) results = results.filter(r => r.origin === origin);
     results = results.filter(r => r.trust >= minTrust);
     
     if (query) {

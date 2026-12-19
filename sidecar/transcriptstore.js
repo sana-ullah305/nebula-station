@@ -39,6 +39,29 @@ export const ROW_KINDS = {
  */
 
 /**
+ * Per-stream mutation lock (process-wide, keyed by resolved stream file).
+ *
+ * Appends read the next sequence number and then rewrite the stream file, so
+ * overlapping appends would otherwise both observe the same seq and write
+ * duplicate/colliding sequence numbers. Serializing each append keeps seq
+ * allocation and the write atomic with respect to each other. Shared at
+ * module scope so every store instance in this process coordinates on the
+ * same stream, including instances created independently.
+ */
+const streamLocks = new Map(); // streamFile -> tail promise (never rejects)
+
+function withStreamLock(streamFile, fn) {
+  const previous = streamLocks.get(streamFile) || Promise.resolve();
+  const run = previous.then(() => fn());
+  const tail = run.then(() => undefined, () => undefined);
+  streamLocks.set(streamFile, tail);
+  tail.then(() => {
+    if (streamLocks.get(streamFile) === tail) streamLocks.delete(streamFile);
+  });
+  return run;
+}
+
+/**
  * Create transcript store
  * @param {object} options
  * @param {string} options.transcriptsRoot - Root directory for transcripts
@@ -74,24 +97,29 @@ export function createTranscriptStore(options) {
    * @returns {Promise<TranscriptRow>}
    */
   async function append(streamId, row) {
-    await ensureDir(getStreamDir(streamId));
-    
-    const seq = await getNextSeq(streamId);
-    const fullRow = {
-      ...row,
-      id: randomUUID(),
-      streamId,
-      seq,
-      timestamp: Date.now()
-    };
-    
-    const filePath = getStreamFile(streamId);
-    const line = JSON.stringify(fullRow) + '\n';
-    
-    // Append atomically
-    await atomicWrite(filePath, line, { append: true });
-    
-    return fullRow;
+    const streamFile = getStreamFile(streamId);
+
+    // Seq allocation and the write are serialized per stream so concurrent
+    // appends can never observe the same next sequence number.
+    return withStreamLock(streamFile, async () => {
+      await ensureDir(getStreamDir(streamId));
+
+      const seq = await getNextSeq(streamId);
+      const fullRow = {
+        ...row,
+        id: randomUUID(),
+        streamId,
+        seq,
+        timestamp: Date.now()
+      };
+
+      const line = JSON.stringify(fullRow) + '\n';
+
+      // Append atomically (seq was allocated under the stream lock)
+      await atomicWrite(streamFile, line, { append: true });
+
+      return fullRow;
+    });
   }
   
   /**

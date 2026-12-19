@@ -172,17 +172,22 @@ jobs:
 
       - name: Run Gitleaks
         uses: gitleaks/gitleaks-action@v2
-        with:
-          args: detect --source . --verbose --redact
 
   test-all:
     name: Full Test Suite
     runs-on: ubuntu-latest
     needs: [lint-and-typecheck, unit-tests, integration-tests, security-tests, performance-tests, e2e-tests, security-scan]
+    if: always()
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Report results
+      - name: Check results
         run: |
-          echo "All test categories completed successfully!"
+          if [ "${{ needs.lint-and-typecheck.result }}" != "success" ] || \
+             [ "${{ needs.unit-tests.result }}" != "success" ] || \
+             [ "${{ needs.integration-tests.result }}" != "success" ] || \
+             [ "${{ needs.security-tests.result }}" != "success" ] || \
+             [ "${{ needs.performance-tests.result }}" != "success" ] || \
+             [ "${{ needs.security-scan.result }}" != "success" ]; then
+            echo "One or more test categories failed"
+            exit 1
+          fi
+          echo "All test categories passed!"

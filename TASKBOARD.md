@@ -158,7 +158,7 @@
 
 | ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
 |----|-------|----------|--------------|----------|--------|---------------------|--------|
-| T069 | Security audit (jail escape, consent bypass, secret leakage) | Critical | T048-T053 | Security Engineer | ⚪ | No critical vulns, report documented | — |
+| T069 | Security audit (jail escape, consent bypass, secret leakage) | Critical | T048-T053 | Security Engineer | 🟢 | No critical vulns, report documented | 45a3562 |
 | T070 | Penetration test (prompt injection, tool misuse) | Critical | T069 | Security Engineer | ⚪ | Attack vectors mitigated | — |
 | T071 | Backup/restore verification | High | T047 | Runtime Engineer | ⚪ | Full backup/restore cycle works | — |
 | T072 | Tauri build signing (Windows Authenticode, macOS Developer ID + notarization) | Critical | T007 | Desktop Engineer | ⚪ | Signed installers, no Gatekeeper/SmartScreen warnings | — |
@@ -223,6 +223,7 @@
 || 9ccdc9f | T077 | Architecture decision records (ADRs) |
 || dffcd3d | T075 | User guide (owner manual) — docs/USER_GUIDE.md |
 || 316c601 | T076 | Developer guide (extending agents, tools, factories) — docs/DEVELOPER_GUIDE.md |
+|| 45a3562 | T069 | Security audit report (jail escape, consent bypass, secret leakage) |
 
 ---
 
@@ -240,9 +241,9 @@
 | 8: Memory & Deliverables | 5 | 5 | 0 | 0 | 0 |
 | 9: Full UI | 11 | 8 | 0 | 3 | 0 |
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
-| 11: Security & Release | 6 | 0 | 0 | 6 | 0 |
+| 11: Security & Release | 6 | 1 | 0 | 5 | 0 |
 | 12: Documentation | 5 | 3 | 0 | 2 | 0 |
-| **TOTAL** | **79** | **34** | **0** | **44** | **2** |
+| **TOTAL** | **79** | **35** | **0** | **43** | **2** |
 
 ---
 

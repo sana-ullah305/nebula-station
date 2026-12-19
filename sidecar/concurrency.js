@@ -128,10 +128,20 @@ export function createConcurrencyGate(options = {}) {
    * @returns {object}
    */
   function getUsage() {
+    // Snapshot of active per-agent counts. Agents with no active slot read as 0
+    // (instead of undefined) so consumers see a stable count; enumeration still
+    // reflects only agents holding slots.
+    const counts = Object.fromEntries(agentCounts);
+    const perAgent = new Proxy(counts, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && !(prop in target)) return 0;
+        return Reflect.get(target, prop, receiver);
+      }
+    });
     return {
       global: globalCount,
       globalMax,
-      perAgent: Object.fromEntries(agentCounts),
+      perAgent,
       perAgentMax
     };
   }
@@ -166,7 +176,8 @@ export function createRunTable(bus) {
    * @param {object} metadata
    */
   function register(runId, agentId, controller, metadata = {}) {
-    runs.set(runId, { agentId, controller, startTime: Date.now(), metadata });
+    const startedAt = Date.now();
+    runs.set(runId, { agentId, controller, startedAt, startTime: startedAt, metadata });
     emit(UBUS_EVENTS['agent.run.start'], { runId, agentId, ...metadata });
   }
   
@@ -178,7 +189,7 @@ export function createRunTable(bus) {
     const run = runs.get(runId);
     if (run) {
       runs.delete(runId);
-      emit(UBUS_EVENTS['agent.run.end'], { runId, agentId: run.agentId, duration: Date.now() - run.startTime });
+      emit(UBUS_EVENTS['agent.run.end'], { runId, agentId: run.agentId, duration: Date.now() - (run.startedAt ?? run.startTime) });
     }
   }
   

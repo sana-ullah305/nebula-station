@@ -129,7 +129,7 @@ export class NotificationsCenter {
   /** Show/hide the panel. Refreshes when shown. */
   toggle() {
     const hidden = this.el.style.display === 'none';
-    this.el.style.display = hidden ? 'block' : 'none';
+    this.el.style.display = hidden ? 'flex' : 'none';
     if (hidden) {
       this.fetch();
     }

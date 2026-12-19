@@ -20,7 +20,7 @@ import { createConsentBroker, createStandingGrantManager } from './permissions.j
 import { createApprovalsStore } from './approvals.js';
 import { createNotificationsStore, NOTIFICATION_TYPE } from './notifications.js';
 import { createWorkspaceLease } from './workspace-lease.js';
-import { checkOperation, isHardlinePath, POSTURES } from './workspace-safety.js';
+import { checkOperation, isHardlinePath, POSTURES, validateWorkspacePath } from './workspace-safety.js';
 import { createTranscriptStore, ROW_KINDS } from './transcriptstore.js';
 import { createMemCore } from './memcore.js';
 import { createConcurrencyGate, createRunTable } from './concurrency.js';
@@ -36,6 +36,9 @@ import { createWorkflowEngine } from './workflow.js';
 import { createMetricsStore } from './metrics-store.js';
 import { CONTENT_FACTORY_WORKFLOW } from './workflows/content-factory.js';
 import { SOFTWARE_FACTORY_WORKFLOW } from './workflows/software-factory.js';
+import { createTeamOrchestrator, TEAM_TYPES, TEAM_STATUS } from './teams.js';
+import { createContentPipeline, CONTENT_TYPES, generateFromTemplate } from './content-pipeline.js';
+import { createRevenueTracker, REVENUE_SOURCE } from './revenue-tracker.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -73,6 +76,10 @@ let conversationSeq = 0;
 const CONVERSATIONS_PATH = join(WORKSPACES_ROOT, 'conversations.json');
 let workflowEngine = null;
 let metricsStore = null;
+// Revenue-generating subsystems
+let teamOrchestrator = null;
+let contentPipeline = null;
+let revenueTracker = null;
 
 // Provider management state (configured providers + health/models cache)
 let providerConfigs = new Map();
@@ -327,6 +334,42 @@ async function applySettings() {
     else cronDriver.stop();
   }
 }
+/**
+ * (Test support) Load persisted settings and wire the autonomy drivers so the
+ * settings API can be exercised without starting the HTTP server. Stops any
+ * previously wired drivers first so re-initialization is safe in tests.
+ * @returns {Promise<{ nightshift: object, cronDriver: object }>}
+ */
+export async function initSettingsForTest() {
+  if (nightshift) nightshift.stop();
+  if (cronDriver) cronDriver.stop();
+  settings = await loadSettings();
+  nightshift = createNightShift({
+    workspacesRoot: WORKSPACES_ROOT,
+    getAgentRoster: () => agentRoster,
+    dispatchRun,
+    bus
+  });
+  await nightshift.load();
+  cronDriver = createCronDriver({
+    workspacesRoot: WORKSPACES_ROOT,
+    dispatchRun,
+    bus
+  });
+  await applySettings();
+  return { nightshift, cronDriver };
+}
+
+/**
+ * (Test support) Stop the autonomy drivers wired by initSettingsForTest().
+ * @returns {void}
+ */
+export function teardownSettingsForTest() {
+  if (nightshift) nightshift.stop();
+  if (cronDriver) cronDriver.stop();
+}
+
+
 
 /**
  * Run a single agent turn. Wires the autonomy settings (night shift, scheduled
@@ -435,11 +478,37 @@ async function initialize() {
   });
   workflowEngine.registerWorkflow(CONTENT_FACTORY_WORKFLOW);
   workflowEngine.registerWorkflow(SOFTWARE_FACTORY_WORKFLOW);
-  
-  // Initialize tool registry
-  toolRegistry = makeRegistry({
-    clamp: { perResultPercent: 0.15, perTurnPercent: 0.30, perResultFloor: 8000, perTurnFloor: 16000 }
-  });
+
+    // Initialize tool registry (must come before team orchestrator)
+    toolRegistry = makeRegistry({
+      clamp: { perResultPercent: 0.15, perTurnPercent: 0.30, perResultFloor: 8000, perTurnFloor: 16000 }
+    });
+
+    // Initialize revenue-generating subsystems
+    revenueTracker = createRevenueTracker({ workspacesRoot: WORKSPACES_ROOT });
+    await revenueTracker.load();
+
+    contentPipeline = createContentPipeline({
+      outputDir: join(WORKSPACES_ROOT, 'content-output'),
+      deliverableStore,
+      revenueTracker
+    });
+    await contentPipeline.init();
+
+    teamOrchestrator = createTeamOrchestrator({
+     agentRoster: new Map(agentRoster.map(a => [a.id, a])),
+     getProvider: async (agent, runModel) => getProvider(agent, runModel),
+     toolRegistry,
+     bus,
+     mem: memCore,
+     transcriptStore,
+     fs: await import('fs/promises'),
+     workspacesRoot: WORKSPACES_ROOT,
+     contentPipeline,
+     revenueTracker
+    });
+
+    // Initialize MCP manager
 
   // Initialize MCP manager; discovered tools are registered into the registry
   // as mcp.<server>.<tool> entries whenever a server connects.
@@ -716,22 +785,24 @@ async function getProvider(agent, runModel) {
 function buildCapCtx(agent, station) {
   const allTools = toolRegistry.list().map(t => t.name);
   const resolved = resolveTools(agent.id, station, { CAP_REGISTRY: {} }, { allTools, disabledCaps: agent.disabledCaps });
+  const workspaceRoot = workspaceLease.getWorkspacePath(agent.id);
+  function safeWorkspacePath(p) { return validateWorkspacePath(workspaceRoot, p); }
   
   return {
     canUse: createCapGate(resolved),
     consent: async (capability, scope, args) => {
-      const fullAccess = agent.approvalMode === 'full';
-      return consentBroker.check(capability, scope, args);
+      const decision = await consentBroker.check(capability, scope, args);
+      return decision.granted;
     },
     beforeToolExecute: async (toolCall, ctx) => {
       // Pre-tool hook for logging, checkpoints, etc.
     },
     mcp: mcpManager,
     workspace: {
-      path: workspaceLease.getWorkspacePath(agent.id),
-      read: async (p) => fs.readFile(p, 'utf8'),
-      write: async (p, c) => fs.writeFile(p, c),
-      list: async (p) => fs.readdir(p)
+      path: workspaceRoot,
+      read: async (p) => fs.readFile(safeWorkspacePath(p), 'utf8'),
+      write: async (p, c) => fs.writeFile(safeWorkspacePath(p), c),
+      list: async (p) => fs.readdir(safeWorkspacePath(p))
     }
   };
 }
@@ -741,6 +812,18 @@ async function readBody(req) {
   let body = '';
   for await (const chunk of req) body += chunk;
   return body;
+}
+
+// Consent-gated mutations: in autonomous mode no human is in the loop to
+// grant consent, so state-changing API calls are rejected until the operator
+// switches back to interactive or full-access mode.
+function consentBlocksMutation(settings) {
+  return settings?.security?.consentMode === 'autonomous';
+}
+
+function mutationLocked(res) {
+  res.writeHead(403, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: 'Mutations locked in autonomous mode: human consent required' }));
 }
 
 // API handler
@@ -937,6 +1020,9 @@ async function handleRequest(req, res) {
         res.end(JSON.stringify({ error: 'Department not found' }));
         return;
       }
+      if (consentBlocksMutation(settings)) {
+        return mutationLocked(res);
+      }
       const key = grantKey(departmentId, objectType, capId);
       const grant = {
         id: key,
@@ -968,6 +1054,9 @@ async function handleRequest(req, res) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Validation failed', errors }));
         return;
+      }
+      if (consentBlocksMutation(settings)) {
+        return mutationLocked(res);
       }
       const id = input.id || randomUUID();
       const agent = {
@@ -1039,6 +1128,9 @@ async function handleRequest(req, res) {
           res.end(JSON.stringify({ error: 'Validation failed', errors }));
           return;
         }
+        if (consentBlocksMutation(settings)) {
+          return mutationLocked(res);
+        }
         const updated = {
           ...agent,
           ...(patch.name !== undefined ? { name: String(patch.name).trim() } : {}),
@@ -1082,6 +1174,9 @@ async function handleRequest(req, res) {
           res.writeHead(404, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Agent not found' }));
           return;
+        }
+        if (consentBlocksMutation(settings)) {
+          return mutationLocked(res);
         }
         const deleted = agentRoster.splice(idx, 1)[0];
         await saveAgentRoster();
@@ -1810,7 +1905,187 @@ async function handleRequest(req, res) {
      res.writeHead(200, { 'Content-Type': 'application/json' });
      res.end(JSON.stringify({ run }));
      return;
-    }
+     }
+
+     // ── Revenue API ──────────────────────────────────────────────
+     // GET /api/revenue/summary — total earnings, by agent, by team, by source
+     if (path === '/api/revenue/summary' && req.method === 'GET') {
+     const summary = await revenueTracker.getSummary();
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify(summary));
+     return;
+     }
+
+     // GET /api/revenue/transactions — list revenue transactions (?agentId=&teamId=&source=&limit=)
+     if (path === '/api/revenue/transactions' && req.method === 'GET') {
+     const agentId = url.searchParams.get('agentId') || undefined;
+     const teamId = url.searchParams.get('teamId') || undefined;
+     const source = url.searchParams.get('source') || undefined;
+     const limit = url.searchParams.get('limit') || '100';
+     const txs = await revenueTracker.listTransactions({ agentId, teamId, source, limit: Number(limit) });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ transactions: txs, count: txs.length }));
+     return;
+     }
+
+     // POST /api/revenue/record — record a revenue transaction
+     if (path === '/api/revenue/record' && req.method === 'POST') {
+     let body = '';
+     for await (const chunk of req) body += chunk;
+     const { source, amount, currency, agentId, teamId, runId, deliverableId, description, metadata } = JSON.parse(body || '{}');
+     if (!source || !amount) {
+     res.writeHead(400, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'source and amount are required' }));
+     return;
+     }
+     const tx = await revenueTracker.recordTransaction({ source, amount, currency, agentId, teamId, runId, deliverableId, description, metadata });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ transaction: tx }));
+     return;
+     }
+
+     // ── Team API ─────────────────────────────────────────────────
+     // GET /api/teams — list all teams
+     if (path === '/api/teams' && req.method === 'GET') {
+     const teams = teamOrchestrator.listTeams();
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ teams }));
+     return;
+     }
+
+     // POST /api/teams — create a new team
+     if (path === '/api/teams' && req.method === 'POST') {
+     let body = '';
+     for await (const chunk of req) body += chunk;
+     const { name, type, agentIds, budget, revenueTarget } = JSON.parse(body || '{}');
+     if (!name || !type || !agentIds || !Array.isArray(agentIds)) {
+     res.writeHead(400, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'name, type, and agentIds array are required' }));
+     return;
+     }
+     const team = teamOrchestrator.createTeam({ name, type, agentIds, budget: budget || 0, revenueTarget: revenueTarget || 0 });
+     res.writeHead(201, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ team }));
+     return;
+     }
+
+     // POST /api/teams/:id/run — run a team workflow
+     const teamRunMatch = path.match(/^\/api\/teams\/(.*?)\/run$/);
+     if (teamRunMatch && req.method === 'POST') {
+     const teamId = teamRunMatch[1];
+     let body = '';
+     for await (const chunk of req) body += chunk;
+     const { task, variables } = JSON.parse(body || '{}');
+     if (!task) {
+     res.writeHead(400, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'task is required' }));
+     return;
+     }
+     try {
+     const result = await teamOrchestrator.runTeam(teamId, { task, variables: variables || {} });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ result }));
+     return;
+     } catch (e) {
+     res.writeHead(500, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: e.message }));
+     return;
+     }
+     }
+
+     // GET /api/teams/:id — get team details
+     const teamGetMatch = path.match(/^\/api\/teams\/(.*?)$/);
+     if (teamGetMatch && req.method === 'GET') {
+     const teamId = teamGetMatch[1];
+     const team = teamOrchestrator.getTeam(teamId);
+     if (!team) {
+     res.writeHead(404, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'Team not found' }));
+     return;
+     }
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ team }));
+     return;
+     }
+
+     // ── Content Pipeline API ─────────────────────────────────────
+     // POST /api/content/produce — produce content from agent output
+     if (path === '/api/content/produce' && req.method === 'POST') {
+     let body = '';
+     for await (const chunk of req) body += chunk;
+     const { title, content, type, agentId, runId, price, metadata } = JSON.parse(body || '{}');
+     if (!title || !content) {
+     res.writeHead(400, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'title and content are required' }));
+     return;
+     }
+     try {
+     const result = await contentPipeline.produceContent({ title, content, type, agentId, runId, price: price || 0, metadata: metadata || {} });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ result }));
+     return;
+     } catch (e) {
+     res.writeHead(500, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: e.message }));
+     return;
+     }
+     }
+
+     // POST /api/content/produce-team — produce team output as deliverable
+     if (path === '/api/content/produce-team' && req.method === 'POST') {
+     let body = '';
+     for await (const chunk of req) body += chunk;
+     const { teamId, teamRunId, title, content, agentOutputs, type, price } = JSON.parse(body || '{}');
+     if (!title || !content) {
+     res.writeHead(400, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'title and content are required' }));
+     return;
+     }
+     try {
+     const result = await contentPipeline.produceTeamOutput({ teamId, teamRunId, title, content, agentOutputs: agentOutputs || [], type, price: price || 0 });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ result }));
+     return;
+     } catch (e) {
+     res.writeHead(500, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: e.message }));
+     return;
+     }
+     }
+
+     // GET /api/content/list — list all produced content files
+     if (path === '/api/content/list' && req.method === 'GET') {
+     const type = url.searchParams.get('type') || undefined;
+     const agentId = url.searchParams.get('agentId') || undefined;
+     const limit = url.searchParams.get('limit') || '50';
+     const files = await contentPipeline.listContent({ type, agentId, limit: Number(limit) });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ files, count: files.length }));
+     return;
+     }
+
+     // POST /api/content/generate-from-template — produce content from template (no API key needed)
+     if (path === '/api/content/generate-from-template' && req.method === 'POST') {
+     let body = '';
+     for await (const chunk of req) body += chunk;
+     const { title, topic, type, agentId, price, metadata } = JSON.parse(body || '{}');
+     if (!title || !topic || !type) {
+     res.writeHead(400, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: 'title, topic, and type are required' }));
+     return;
+     }
+     try {
+     const content = generateFromTemplate(type, topic);
+     const result = await contentPipeline.produceContent({ title, content, type, agentId: agentId || 'system', runId: 'template-' + randomUUID(), price: price || 0, metadata: metadata || {} });
+     res.writeHead(200, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ result, content }));
+     return;
+     } catch (e) {
+     res.writeHead(500, { 'Content-Type': 'application/json' });
+     res.end(JSON.stringify({ error: e.message }));
+     return;
+     }
+     }
 
      // Memory API: GET /api/memory/search — cross-agent search within a scope
      // Query: ?agentId=&q=&scope=&kind=&minTrust=&limit=
@@ -2167,6 +2442,9 @@ async function handleRequest(req, res) {
       res.end(JSON.stringify({ error: 'Invalid JSON body' }));
       return;
       }
+      if (consentBlocksMutation(settings)) {
+        return mutationLocked(res);
+      }
       if (patch && typeof patch === 'object' && !Array.isArray(patch)) {
       settings = {
        ...settings,
@@ -2333,4 +2611,4 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
   });
 }
 
-export { bus, toolRegistry, consentBroker, standingGrants, approvals, notifications, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, handleRequest, loadAgentRoster, conversations, conversationSeq };
+export { bus, toolRegistry, consentBroker, standingGrants, approvals, notifications, workspaceLease, transcriptStore, memCore, concurrencyGate, runTable, resolveRunModel, getProvider, workflowEngine, teamOrchestrator, contentPipeline, revenueTracker, handleRequest, consentBlocksMutation, loadAgentRoster, conversations, conversationSeq };

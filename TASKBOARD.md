@@ -244,8 +244,22 @@
 | 10: Integration & E2E | 21 | 0 | 0 | 21 | 0 |
 | 11: Security & Release | 6 | 3 | 0 | 3 | 0 |
 | 12: Documentation | 5 | 3 | 0 | 2 | 0 |
-| **TOTAL** | **79** | **37** | **0** | **41** | **2** |
+| 13: Revenue & Automation | 5 | 5 | 0 | 0 | 0 |
+| **TOTAL** | **84** | **42** | **0** | **41** | **1** |
 
 ---
 
 *Updated after each task completion.* T027 complete — all completable tasks in Phases 4-9 are now done; remaining tasks are blocked (T017-T019, T022-T023, T026, T028-T029, T031, T042, T045-T046, T048+ await integrations/credentials).
+
+---
+## Phase 13: Revenue Generation & Business Automation (New)
+
+| ID | Title | Priority | Dependencies | Assigned | Status | Acceptance Criteria | Commit |
+|----|-------|----------|--------------|----------|--------|---------------------|--------|
+| T080 | Multi-Agent Team Orchestration — agents collaborate in sequence | Critical | T005, T010, T021 | Supervisor | 🟢 | Teams register, agents execute in order, produce deliverables | — |
+| T081 | Content Pipeline with Template Generation — produce content without API keys | Critical | T021, T036 | Supervisor | 🟢 | Templates for article, product, social, email, ad, landing, report, code; files written to WORKSPACES/content-output/ | — |
+| T082 | Revenue/earnings tracking — per agent, per team, per source | Critical | T021 | Supervisor | 🟢 | Record transactions, summary by agent/team/source, persist to WORKSPACES/revenue.library.json | — |
+| T083 | Content-to-deliverable pipeline — agent output → deliverable files → sales tracking | Critical | T036, T081, T082 | Supervisor | 🟢 | Team output creates deliverable with versioning, price tracking, file on disk | — |
+| T084 | Business automation workflows — content → monetization pipeline | Critical | T080, T081, T082, T083 | Supervisor | 🟢 | End-to-end: team runs → content produced → revenue tracked → deliverable sellable | — |
+
+---

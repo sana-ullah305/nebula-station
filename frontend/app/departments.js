@@ -84,7 +84,7 @@ export class DepartmentManager {
   /** Show/hide the panel. Re-renders when shown. */
   toggle() {
     const hidden = this.el.style.display === 'none';
-    this.el.style.display = hidden ? 'block' : 'none';
+    this.el.style.display = hidden ? 'flex' : 'none';
     if (hidden) this._render();
     return this;
   }

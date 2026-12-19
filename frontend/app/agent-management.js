@@ -92,7 +92,7 @@ export class AgentManager {
   /** Show/hide the panel. Refreshes the list when shown. */
   toggle() {
     const hidden = this.el.style.display === 'none';
-    this.el.style.display = hidden ? 'block' : 'none';
+    this.el.style.display = hidden ? 'flex' : 'none';
     if (hidden) {
       this._editingId = null;
       this._viewingId = null;

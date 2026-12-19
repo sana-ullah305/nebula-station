@@ -212,6 +212,12 @@ async function main() {
    bus.on('restore.completed', () => { ui.notify('restore completed'); });
   }
 
+  // Topbar nav: open/close the Provider Management panel.
+  const navProviders = document.getElementById('nav-providers');
+  if (navProviders) {
+   navProviders.addEventListener('click', () => { providers.toggle(); });
+  }
+
   // Topbar nav: open/close the Command Center dashboard (home view).
   const navCommandCenter = document.getElementById('nav-command-center');
   if (navCommandCenter) {

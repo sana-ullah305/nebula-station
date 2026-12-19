@@ -63,6 +63,13 @@ export class ProviderManager {
     this.fetchProviders();
   }
 
+  toggle() {
+    const hidden = this.el.style.display === 'none';
+    this.el.style.display = hidden ? 'flex' : 'none';
+    if (hidden) this.fetchProviders();
+    return this;
+  }
+
   /* ---------------------------------------------------------------- element creation */
 
   _createPanel() {

@@ -3,6 +3,8 @@
  * @license MIT
  */
 
+import { resolve, relative } from 'path';
+
 /**
  * Workspace posture classification
  * @readonly
@@ -145,4 +147,46 @@ export function checkOperation(posture, operation, path) {
   return caps[operation] === true;
 }
 
-export default { POSTURES, POSTURE_CAPS, HARDLINE_PATHS, isHardlinePath, getPostureCaps, validateTransition, checkOperation };
+
+
+/**
+ * Check if a requested path resolves inside the workspace root.
+ * @param {string} workspaceRoot - absolute workspace root
+ * @param {string} requestedPath - user-supplied path (relative or absolute)
+ * @returns {boolean} true when the resolved path is contained by the workspace
+ */
+export function isPathWithinWorkspace(workspaceRoot, requestedPath) {
+  try {
+    const resolved = resolve(workspaceRoot, requestedPath);
+    const rel = relative(workspaceRoot, resolved);
+    return rel === '' || (!rel.startsWith('..') && !rel.startsWith('/') && !rel.startsWith('\\'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validate a path is inside the workspace and not hardline.
+ * @param {string} workspaceRoot - absolute workspace root
+ * @param {string} requestedPath - user-supplied path (relative or absolute)
+ * @returns {string} resolved safe path inside the workspace
+ * @throws {Error} if the path escapes the workspace or targets a hardline path
+ */
+export function validateWorkspacePath(workspaceRoot, requestedPath) {
+  const resolved = resolve(workspaceRoot, requestedPath);
+  const rel = relative(workspaceRoot, resolved);
+
+  if (rel !== '' && (rel.startsWith('..') || rel.startsWith('/') || rel.startsWith('\\'))) {
+    throw new Error(`Path escapes workspace: ${requestedPath}`);
+  }
+
+  // Hardline paths are never accessible from inside the workspace
+  const normalized = resolved.replace(/\\/g, '/');
+  if (isHardlinePath(normalized)) {
+    throw new Error(`Hardline path access denied: ${requestedPath}`);
+  }
+
+  return resolved;
+}
+
+export default { POSTURES, POSTURE_CAPS, HARDLINE_PATHS, isHardlinePath, getPostureCaps, validateTransition, checkOperation, isPathWithinWorkspace, validateWorkspacePath };

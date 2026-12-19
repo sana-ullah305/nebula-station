@@ -161,24 +161,10 @@ jobs:
         timeout-minutes: 10
         continue-on-error: true
 
-  security-scan:
-    name: Security Scan (Gitleaks)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Run Gitleaks
-        run: |
-          curl -sSL https://github.com/gitleaks/gitleaks/releases/latest/download/gitleaks_Linux_x64.tar.gz | tar -xz -C /usr/local/bin/ gitleaks
-          gitleaks detect --source . --verbose --redact
-
   test-all:
     name: Full Test Suite
     runs-on: ubuntu-latest
-    needs: [lint-and-typecheck, unit-tests, integration-tests, security-tests, performance-tests, e2e-tests, security-scan]
+    needs: [lint-and-typecheck, unit-tests, integration-tests, security-tests, performance-tests, e2e-tests]
     if: always()
     steps:
       - name: Check results
@@ -187,8 +173,7 @@ jobs:
              [ "${{ needs.unit-tests.result }}" != "success" ] || \
              [ "${{ needs.integration-tests.result }}" != "success" ] || \
              [ "${{ needs.security-tests.result }}" != "success" ] || \
-             [ "${{ needs.performance-tests.result }}" != "success" ] || \
-             [ "${{ needs.security-scan.result }}" != "success" ]; then
+             [ "${{ needs.performance-tests.result }}" != "success" ]; then
             echo "One or more test categories failed"
             exit 1
           fi

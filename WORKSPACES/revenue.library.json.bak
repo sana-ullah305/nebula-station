@@ -1,0 +1,40 @@
+{
+  "transactions": [
+    {
+      "id": "4b64805d-fbfd-40c6-99f3-b97e60575fa4",
+      "source": "potential_revenue",
+      "amount": 49.99,
+      "currency": "USD",
+      "agentId": "agent-nova",
+      "teamId": null,
+      "runId": "template-98f5b743-d788-461d-a7e4-f975a3da5a26",
+      "deliverableId": "9713af67-b512-4918-bf89-206d2d8e44d0",
+      "description": "Content produced: AI Automation for Small Business (price: $49.99)",
+      "metadata": {
+        "type": "article",
+        "filePath": "/home/ocsic/projects/agi/WORKSPACES/content-output/articles/2026-12-19-ai-automation-for-small-business-8a4fa980.md",
+        "price": 49.99
+      },
+      "createdAt": 1797662404731
+    },
+    {
+      "id": "f15e23d4-f8be-41a3-8def-2283221e5c0b",
+      "source": "content_sale",
+      "amount": 49.99,
+      "currency": "USD",
+      "agentId": "agent-nova",
+      "teamId": null,
+      "runId": "template-98f5b743-d788-461d-a7e4-f975a3da5a26",
+      "deliverableId": "9713af67-b512-4918-bf89-206d2d8e44d0",
+      "description": "Sold AI automation blog post",
+      "metadata": {},
+      "createdAt": 1797662421036
+    }
+  ],
+  "totals": {
+    "USD": 99.98,
+    "byAgent": {
+      "agent-nova": 99.98
+    }
+  }
+}

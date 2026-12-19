@@ -935,7 +935,7 @@ export class AgentManager {
     this._editingId = null;
     this._viewingId = id;
     this.el.querySelector('#agents-form').style.display = 'none';
-    this.el.querySelector('#agents-detail').style.display = 'block';
+    this.el.querySelector('#agents-detail').style.display = 'flex';
     this._renderDetail(id);
     bus.emit('agent.selected', { agent: this.getAgent(id) });
   }

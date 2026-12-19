@@ -256,7 +256,7 @@ describe('CommandCenter', () => {
     assert.strictEqual(c.el.style.display, 'none');
 
     c.toggle();
-    assert.strictEqual(c.el.style.display, 'block');
+    assert.strictEqual(c.el.style.display, 'flex');
     assert.ok(fetchCalls.length > callsBefore, 'refresh re-fetched on show');
 
     c.toggle(); // hide again so the auto-refresh timer does not keep the process alive

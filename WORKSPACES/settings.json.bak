@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "updatedAt": 1797691228667,
+  "security": {
+    "consentMode": "interactive",
+    "estop": false,
+    "budgetCaps": {
+      "perRunUsd": 10,
+      "perDayUsd": 100,
+      "perAgentUsd": 10
+    }
+  },
+  "autonomy": {
+    "nightShift": {
+      "enabled": false
+    },
+    "scheduledExecution": true,
+    "autonomousMode": false
+  },
+  "backup": {
+    "lastBackupAt": null,
+    "lastRestoreAt": null,
+    "backupCount": 0
+  }
+}

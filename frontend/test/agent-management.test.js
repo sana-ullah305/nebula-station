@@ -195,7 +195,7 @@ describe('AgentManager', () => {
     const mgr = await importManager();
     mgr.el.style.display = 'none';
     mgr.toggle();
-    assert.strictEqual(mgr.el.style.display, 'block');
+    assert.strictEqual(mgr.el.style.display, 'flex');
     mgr.toggle();
     assert.strictEqual(mgr.el.style.display, 'none');
   });
@@ -413,7 +413,7 @@ describe('AgentManager', () => {
     assert.strictEqual(mgr._viewingId, 'agent-1');
     assert.ok(selectedEmitted);
     assert.strictEqual(selectedEmitted.detail.agent.name, 'SELECTED');
-    assert.strictEqual(mgr.el.querySelector('#agents-detail').style.display, 'block');
+    assert.strictEqual(mgr.el.querySelector('#agents-detail').style.display, 'flex');
     mgr._closeDetail();
     assert.strictEqual(mgr.el.querySelector('#agents-detail').style.display, 'none');
   });

@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "leash": "beats-per-day",
+  "beatsPerDay": 10,
+  "beatsUsed": 0,
+  "cooldownMs": 300000,
+  "lastRun": 0,
+  "estop": true,
+  "allowedAgents": []
+}

@@ -1,0 +1,17 @@
+{
+  "providers": [
+    {
+      "id": "prov_1",
+      "provider": "openai-compatible",
+      "key": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbnYiOiJwcm9kdWN0aW9uIiwia2lsb1VzZXJJZCI6ImI0NTcxMjk0LTA1MzEtNGZkNy1iZGViLWNjMDBkYjdkOGI3MCIsImFwaVRva2VuUGVwcGVyIjoiYWUzOGIxNWQtNmNjZi00MWYwLWEzMWQtNzY1ZDJjZDUzZGFjIiwidmVyc2lvbiI6MywiaWF0IjoxNzk3NjA1MjUyLCJleHAiOjE4MDAxOTcyNTJ9.zXL-1F4mIGLx94S2X24Km01bWES-SwiOLRp_ZA-zE8c",
+      "baseUrl": "https://ai-gateway.kilo.ai/api/v1",
+      "modelId": "",
+      "reasoningEffort": null,
+      "createdAt": 1797658073056,
+      "updatedAt": 1797658073056,
+      "health": true,
+      "latencyMs": 835,
+      "healthCheckedAt": 1797658079219
+    }
+  ]
+}

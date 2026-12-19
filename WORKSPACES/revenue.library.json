@@ -1,0 +1,63 @@
+{
+  "transactions": [
+    {
+      "id": "4b64805d-fbfd-40c6-99f3-b97e60575fa4",
+      "source": "potential_revenue",
+      "amount": 49.99,
+      "currency": "USD",
+      "agentId": "agent-nova",
+      "teamId": null,
+      "runId": "template-98f5b743-d788-461d-a7e4-f975a3da5a26",
+      "deliverableId": "9713af67-b512-4918-bf89-206d2d8e44d0",
+      "description": "Content produced: AI Automation for Small Business (price: $49.99)",
+      "metadata": {
+        "type": "article",
+        "filePath": "/home/ocsic/projects/agi/WORKSPACES/content-output/articles/2026-12-19-ai-automation-for-small-business-8a4fa980.md",
+        "price": 49.99
+      },
+      "createdAt": 1797662404731
+    },
+    {
+      "id": "f15e23d4-f8be-41a3-8def-2283221e5c0b",
+      "source": "content_sale",
+      "amount": 49.99,
+      "currency": "USD",
+      "agentId": "agent-nova",
+      "teamId": null,
+      "runId": "template-98f5b743-d788-461d-a7e4-f975a3da5a26",
+      "deliverableId": "9713af67-b512-4918-bf89-206d2d8e44d0",
+      "description": "Sold AI automation blog post",
+      "metadata": {},
+      "createdAt": 1797662421036
+    },
+    {
+      "id": "8a7ee2f4-e069-43d6-947f-85596267af2e",
+      "source": "potential_revenue",
+      "amount": 50,
+      "currency": "USD",
+      "agentId": "agent-cipher",
+      "teamId": "ae5c14fc-8e39-46fa-b426-d048d48b7369",
+      "runId": "f5464eb6-7d69-4daf-9e04-e196366cd9ef",
+      "deliverableId": null,
+      "description": "Team content: Create a complete product listing for handmade leather wallets. Include product title, description, features, and pricing. (price: $50)",
+      "metadata": {
+        "type": "article",
+        "filePath": "/home/ocsic/projects/agi/WORKSPACES/content-output/articles/2026-12-19-create-a-complete-product-listing-for-handmade-leather-wallets-include-product-title-description-features-and-pricing-b7a63267.md",
+        "price": 50,
+        "teamId": "ae5c14fc-8e39-46fa-b426-d048d48b7369",
+        "teamRunId": "f5464eb6-7d69-4daf-9e04-e196366cd9ef"
+      },
+      "createdAt": 1797662482603
+    }
+  ],
+  "totals": {
+    "USD": 149.98000000000002,
+    "byAgent": {
+      "agent-nova": 99.98,
+      "agent-cipher": 50
+    },
+    "byTeam": {
+      "ae5c14fc-8e39-46fa-b426-d048d48b7369": 50
+    }
+  }
+}

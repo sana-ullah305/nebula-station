@@ -178,7 +178,7 @@ describe('ConversationManager', () => {
     const mgr = await importManager();
     mgr.el.style.display = 'none';
     mgr.toggle();
-    assert.strictEqual(mgr.el.style.display, 'block');
+    assert.strictEqual(mgr.el.style.display, 'flex');
     mgr.toggle();
     assert.strictEqual(mgr.el.style.display, 'none');
   });
